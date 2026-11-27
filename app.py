@@ -53,7 +53,7 @@ def salvar_foto(file):
 
 @app.route("/")
 def index():
-    if session.get("tipo")=="dono": return redirect("/admin")
+    if session.get("tipo")=="dono": return redirect("/dashboard")
     if session.get("tipo")=="trab": return redirect("/trabalhador")
     if session.get("tipo")=="cliente": return redirect("/cliente")
     return render_template("tudo.html", pagina="login")
@@ -103,7 +103,7 @@ def entrar_trab():
 @app.route("/entrar_dono", methods=["POST"])
 def entrar_dono():
     if request.form.get("user")==ADMIN_USER and request.form.get("senha")==ADMIN_PASS:
-        session["tipo"]="dono"; session["user"]="Dono"; return redirect("/admin")
+        session["tipo"]="dono"; session["user"]="Dono"; return redirect("/dashboard")
     return "Dono ou senha errada! <a href='/'>Voltar</a>"
 
 @app.route("/sair")
@@ -167,6 +167,48 @@ def trab_vender():
     p=db().execute("SELECT * FROM produtos WHERE id=?",(request.form.get("produto_id"),)).fetchone()
     if p: db().execute("INSERT INTO vendas (produto,preco,quem) VALUES (?,?,?)",(p["nome"],p["preco"],session.get("user"))); db().commit()
     return redirect("/trabalhador")
+
+# --- DASHBOARD DO DONO ---
+@app.route("/dashboard")
+def dashboard():
+    if session.get("tipo")!="dono": return redirect("/")
+    con=db()
+    total=con.execute("SELECT COALESCE(SUM(preco),0) FROM vendas").fetchone()[0]
+    hoje=con.execute("SELECT COALESCE(SUM(preco),0) FROM vendas WHERE date(data)=date('now')").fetchone()[0]
+    semana=con.execute("SELECT COALESCE(SUM(preco),0) FROM vendas WHERE date(data) >= date('now','-7 days')").fetchone()[0]
+    qtd=con.execute("SELECT COUNT(*) FROM vendas").fetchone()[0]
+    n_clientes=con.execute("SELECT COUNT(*) FROM clientes").fetchone()[0]
+    n_prods=con.execute("SELECT COUNT(*) FROM produtos").fetchone()[0]
+    n_trab=con.execute("SELECT COUNT(*) FROM trabalhadores").fetchone()[0]
+    lucro=int(total*0.4)
+    vendas=con.execute("SELECT * FROM vendas ORDER BY id DESC LIMIT 8").fetchall()
+    top=con.execute("SELECT produto, COUNT(*) as q, SUM(preco) as t FROM vendas GROUP BY produto ORDER BY q DESC LIMIT 5").fetchall()
+    html_vendas="".join([f"<div style='display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #eee'><span>🍔 {v['produto']}<br><small>{v['quem']} - {v['data']}</small></span><b>{v['preco']} MT</b></div>" for v in vendas]) or "<p>Sem vendas ainda.</p>"
+    html_top="".join([f"<div style='display:flex;justify-content:space-between;padding:8px 0'><span>{t['produto']}</span><b>{t['q']}x - {t['t']} MT</b></div>" for t in top]) or "<p>Sem dados.</p>"
+    return f"""
+    <div style="font-family:Arial;background:#f6f6f6;min-height:100vh;padding:15px">
+      <div style="max-width:900px;margin:auto">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <h2>👋 Bem-vindo, Tongas!</h2>
+          <a href='/sair' style="background:#111;color:white;padding:8px 14px;border-radius:20px;text-decoration:none">Sair</a>
+        </div>
+        <p>Resumo do teu negócio hoje</p>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+          <div style="background:#ff6b00;color:white;padding:15px;border-radius:15px"><small>Vendas Semana</small><h2>{semana} MT</h2><small>{qtd} vendas no total</small></div>
+          <div style="background:white;padding:15px;border-radius:15px"><small>Lucro Semana (40%)</small><h2>{int(semana*0.4)} MT</h2><small>Total lucro: {lucro} MT</small></div>
+          <div style="background:white;padding:15px;border-radius:15px"><small>Hoje</small><h2>{hoje} MT</h2></div>
+          <div style="background:white;padding:15px;border-radius:15px"><small>Clientes</small><h2>{n_clientes}</h2><small>{n_trab} trabalhadores - {n_prods} produtos</small></div>
+        </div>
+        <div style="display:flex;gap:10px;margin:15px 0">
+          <a href='/admin' style="flex:1;text-align:center;background:#111;color:white;padding:12px;border-radius:10px;text-decoration:none">⚙️ Gerir Produtos</a>
+          <a href='/trabalhador' style="flex:1;text-align:center;background:white;padding:12px;border-radius:10px;text-decoration:none;border:1px solid #ddd">🧑‍🍳 Ver Trabalhador</a>
+        </div>
+        <div style="background:white;padding:15px;border-radius:15px;margin-bottom:10px"><h3>Vendas Recentes</h3>{html_vendas}</div>
+        <div style="background:white;padding:15px;border-radius:15px"><h3>🏆 Top Produtos</h3>{html_top}</div>
+        <p style="text-align:center;color:#999"><br>Dívidas Pendentes: 0 MT</p>
+      </div>
+    </div>
+    """
 
 @app.route("/admin")
 def admin():
