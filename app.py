@@ -1,4 +1,5 @@
 # TONGA'S BBQ - FINAL - Polana Canico B, Rua Carlos Cardoso - 84 942 0808
+# Versao corrigida para Render
 import os, json, hashlib, secrets
 from datetime import datetime
 from fastapi import FastAPI, Request
@@ -208,4 +209,5 @@ async def perfil(req: Request):
     save_db(db); return {"ok":True}
 
 if __name__=="__main__":
-    import uvicorn; uvicorn.run(app, host="0.0.0.0", port=8000)
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("PORT", 8000)))
