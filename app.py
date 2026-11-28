@@ -1,235 +1,211 @@
-from flask import Flask, render_template_string, request, redirect, url_for, session, send_file
-import os, urllib.parse
+# TONGA'S BBQ - FINAL - Polana Canico B, Rua Carlos Cardoso - 84 942 0808
+import os, json, hashlib, secrets
 from datetime import datetime
+from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse, JSONResponse, FileResponse, RedirectResponse
 
-app = Flask(__name__)
-app.secret_key = 'tongas-bbq-2026'
+app = FastAPI()
+DB = "tongas_db.json"
 
-USUARIOS = {
-    '840000000': {'senha': 'Tongas12345', 'tipo': 'admin', 'nome': 'Tongas CEO'},
-    '841111111': {'senha': '1234', 'tipo': 'funcionario', 'nome': 'Funcionario'},
-    '842222222': {'senha': '1234', 'tipo': 'cliente', 'nome': 'Cliente'},
-}
+def load_db():
+    if not os.path.exists(DB):
+        admin = {"id":1,"nome":"Tonga CEO","tel":"849420808","senha":hashlib.sha256(b"tongas123").hexdigest(),"tipo":"Admin","is_admin":True,"foto":"","pontos":0}
+        return {"users":[admin],"produtos":[
+            {"id":1,"nome":"Prego no Pao + Batatas","preco":300,"stock":25,"foto":"/fundo.jpg","categoria":"Prego","desc":"Prego da casa + batatas - O famoso da vista!"},
+            {"id":2,"nome":"Frango Grelhado Inteiro","preco":850,"stock":20,"foto":"https://images.unsplash.com/photo-1598103442097-8b74394b95c6?w=800","categoria":"Frango","desc":"Frango no carvao, tempero da casa"},
+            {"id":3,"nome":"Costeleta de Vaca","preco":1200,"stock":15,"foto":"https://images.unsplash.com/photo-1544025162-d76694265947?w=800","categoria":"Vaca","desc":"Costeleta suculenta BBQ"},
+            {"id":4,"nome":"Espetada Mista","preco":450,"stock":30,"foto":"https://images.unsplash.com/photo-1555939594-58d7cb561ad1?w=800","categoria":"Espetadas","desc":"Vaca + frango + pimento"},
+        ],"vendas":[],"encomendas":[],"dividas":[],"tokens":{}}
+    return json.load(open(DB))
+def save_db(db): json.dump(db, open(DB,"w"), indent=2)
+def hash_pw(p): return hashlib.sha256(p.encode()).hexdigest()
+def get_user(db, token):
+    tel = db["tokens"].get(token)
+    return next((u for u in db["users"] if u["tel"]==tel), None) if tel else None
 
-# ===== PRODUTOS TONGA'S BBQ - PREÇOS FINAIS =====
-produtos = [
-    {'id':1,'nome':'Tosta + Batata','preco':260,'estoque':20,'foto':'foto1.jpg','cat':'Comidas'},
-    {'id':2,'nome':'Mini Burgers (4x)','preco':630,'estoque':15,'foto':'foto2.jpg','cat':'Comidas'},
-    {'id':3,'nome':'Sandes Dupla / X-Tudo','preco':250,'estoque':20,'foto':'foto4.jpg','cat':'Comidas'},
-    {'id':4,'nome':'Burger Torre Gigante','preco':550,'estoque':10,'foto':'foto5.jpg','cat':'Comidas'},
-    {'id':5,'nome':'Burger Sésamo + Batata','preco':250,'estoque':20,'foto':'foto6.jpg','cat':'Comidas'},
-    {'id':6,'nome':'Hot Dog','preco':250,'estoque':25,'foto':'foto7.jpg','cat':'Comidas'},
-    {'id':7,'nome':'Batata Frita','preco':150,'estoque':30,'foto':'foto8.jpg','cat':'Comidas'},
-    {'id':8,'nome':'Coca-Cola Lata','preco':50,'estoque':50,'foto':'foto10.jpg','cat':'Bebidas'},
-    {'id':9,'nome':'Sumo Natural','preco':100,'estoque':30,'foto':'foto11.jpg','cat':'Bebidas'},
-    {'id':10,'nome':'Cappy Mini','preco':60,'estoque':40,'foto':'CAPPY.webp','cat':'Bebidas'},
-    {'id':11,'nome':'Milkshake / Batido','preco':100,'estoque':20,'foto':'batidos-pulso-runner.webp','cat':'Bebidas'},
-    {'id':12,'nome':'Combo Burger + Coca','preco':450,'estoque':15,'foto':'foto13.jpg','cat':'Combos'},
-]
-vendas = []
-producao = []
-caixa = []
-fornecedores = []
-encomendas = []
-dividas = []
-pessoas = [{'nome':'Tongas CEO','tipo':'Admin','tel':'840000000'},{'nome':'Funcionario','tipo':'Funcionario','tel':'841111111'}]
-historico = []
-sugestoes = []
+HTML = r"""<!DOCTYPE html><html lang="pt"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TONGA'S BBQ - Good Is Nice</title>
+<style>*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;background:#F7F2E9;color:#2B1A0A}.hidden{display:none!important}
+.login-page{display:flex;min-height:100vh}.login-left{flex:1.1;position:relative;overflow:hidden;background:#1A0A00}.login-left .bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.login-left .shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.15),rgba(0,0,0,.82))}
+.login-left .txt{position:absolute;left:24px;right:24px;bottom:28px;color:#fff;z-index:2;text-align:center}.login-left .logo-login{width:230px;max-width:85%;border-radius:18px;border:3px solid #E8B84B;background:#fff;padding:6px;display:block;margin:0 auto 12px}
+.login-left h1{font-size:48px;line-height:.95;margin:0}.login-left h1 i{color:#E8B84B}.login-left p{color:#EDE3D3;line-height:1.5}.tag{display:inline-block;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.3);padding:8px 12px;border-radius:999px;font-size:12px}
+.login-right{flex:.9;display:flex;align-items:center;justify-content:center;padding:20px}.login-box{width:100%;max-width:400px;background:#fff;padding:24px;border-radius:18px;box-shadow:0 10px 30px rgba(0,0,0,.12)}
+.login-logo{width:72px;height:72px;border-radius:50%;background:#fff;border:3px solid #E8B84B;display:flex;align-items:center;justify-content:center;overflow:hidden;margin:0 auto}.login-logo img{width:100%;height:100%;object-fit:cover}
+.tabs2{display:flex;background:#F1E9DC;border-radius:999px;padding:4px;margin:14px 0}.tabs2 button{flex:1;border:none;background:transparent;padding:10px;border-radius:999px;cursor:pointer;font-weight:700}.tabs2 button.on{background:#111;color:#fff}
+input,select{width:100%;padding:12px;border:1px solid #E3D9C8;border-radius:12px;margin:6px 0;font-size:15px}.pass{display:flex;gap:8px}.pass input{flex:1}.pass button{border:1px solid #E3D9C8;background:#F7F2E9;border-radius:12px;padding:0 14px;cursor:pointer}
+.btn-main,.btn-gold,.btn-green,.btn-red,.btn-dark,.btn{border:none;padding:12px 16px;border-radius:12px;cursor:pointer;font-weight:700;font-size:14px}.btn-main{width:100%;background:#111;color:#fff}.btn-gold{width:100%;background:#E8B84B;color:#fff}.btn-green{background:#2E9E5B;color:#fff}.btn-red{background:#E74C3C;color:#fff}.btn-dark{background:#111;color:#fff}.btn{background:#EFE6D6;color:#2B1A0A}.msg{color:#C0392B;font-size:13px;text-align:center;min-height:18px}
+.topbar{display:flex;justify-content:space-between;align-items:center;padding:12px 18px;background:#111;color:#fff;position:sticky;top:0;z-index:10}.brand{display:flex;gap:10px;align-items:center}.brand-logo{width:42px;height:42px;border-radius:50%;background:#fff;border:2px solid #E8B84B;overflow:hidden;display:flex;align-items:center;justify-content:center}.brand-logo img{width:100%;height:100%;object-fit:cover}.brand small{color:#CFC3AE}.top-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.top-actions .btn{background:#2A2A2A;color:#fff}.avatar-top{width:38px;height:38px;border-radius:50%;object-fit:cover;cursor:pointer;border:2px solid #E8B84B}
+.layout{display:flex;min-height:calc(100vh - 62px)}.sidebar{width:250px;background:#1F150C;color:#fff;padding:16px;flex-shrink:0}.sidebar h4{color:#E8B84B;font-size:12px;margin:18px 0 8px}.sidebar button{display:block;width:100%;text-align:left;background:transparent;color:#EDE3D3;border:1px solid #3A2C1A;padding:11px 12px;border-radius:10px;cursor:pointer;font-size:14px;margin-bottom:6px}.sidebar button.on,.sidebar button:hover{background:#E8B84B;color:#111;font-weight:700}.sidebar button.sair{color:#FF8A7A}.perfil{display:flex;gap:10px;align-items:center;background:#2A1D10;padding:10px;border-radius:12px}.perfil img{width:44px;height:44px;border-radius:50%;object-fit:cover}
+.main{flex:1;padding:18px;max-width:1100px;margin:0 auto;width:100%}.card{background:#fff;border-radius:18px;padding:18px;box-shadow:0 6px 18px rgba(0,0,0,.06);margin-bottom:16px}.prod-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;margin:12px 0}.prod-card{background:#FFFBF2;border:1px solid #F5EEDD;border-radius:16px;padding:12px}.prod-card img{width:100%;height:130px;object-fit:cover;border-radius:12px}.linha{background:#FFFBF2!important;border:1px solid #F5EEDD;padding:12px;border-radius:12px;margin:8px 0;font-size:14px}.flex{display:flex;gap:8px;flex-wrap:wrap}.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:99;padding:16px}.modal .box{background:#fff;width:100%;max-width:460px;padding:20px;border-radius:18px;max-height:92vh;overflow:auto}.badge-pontos{background:#FFF3CD;padding:6px 12px;border-radius:999px;font-weight:800;font-size:13px}.pay-box{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.pay-box button{flex:1;padding:12px;border:2px solid #E3D9C8;background:#fff;border-radius:12px;font-weight:800;cursor:pointer}.pay-box button.on{background:#111;color:#fff}
+@media(max-width:900px){.login-left{display:none}.layout{flex-direction:column}.sidebar{width:100%;display:none}.sidebar.open{display:block}}
+</style></head><body>
+<div id="loginPage" class="login-page">
+<div class="login-left"><img class="bg" src="/fundo.jpg" onerror="this.src='https://images.unsplash.com/photo-1555939594-58d7cb561ad1?w=1400'"><div class="shade"></div><div class="txt"><img class="logo-login" src="/logo.png" onerror="this.style.display='none'"><h1>TONGA'S<br><i>BBQ</i></h1><p>Carne no ponto, sabor de Matola. Good Is Nice.</p><p style="font-size:13px;line-height:1.4">📍 Polana Caniço B, Rua Carlos Cardoso<br>📞 Ligue nos 84 942 0808</p><span class="tag">M-Pesa • e-Mola • WhatsApp • Recibos</span></div></div>
+<div class="login-right"><div class="login-box"><div class="login-logo"><img src="/logo.png" onerror="this.parentElement.innerText='T'"></div><h2 style="text-align:center;margin:10px 0 2px;letter-spacing:2px">TONGA'S BBQ</h2><p style="text-align:center;color:#8A7A68;font-size:13px;margin:0">Polana Caniço B • Rua Carlos Cardoso</p><p style="text-align:center;color:#8A7A68;font-size:12px;margin:4px 0 0">📞 84 942 0808</p>
+<div class="tabs2"><button id="tabLogin" class="on" onclick="mostrarLogin()">Entrar</button><button id="tabRegisto" onclick="mostrarRegisto()">Criar conta</button></div>
+<div id="formLogin"><input id="loginTel" placeholder="Teu telefone • ex: 849420808" inputmode="numeric"><div class="pass"><input id="loginSenha" type="password" placeholder="Tua senha"><button type="button" onclick="mostrarSenha('loginSenha',this)">Ver</button></div><button class="btn-main" onclick="login()">Entrar</button><p class="msg" id="authMsg"></p><p style="text-align:center;font-size:12px;color:#888">Sem codigo. So telefone + senha.</p></div>
+<div id="formRegistar" class="hidden"><input id="rNome" placeholder="Nome completo"><input id="rTel" placeholder="Telefone • ex: 841234567" inputmode="numeric"><div class="pass"><input id="rSenha" type="password" placeholder="Cria uma senha"><button type="button" onclick="mostrarSenha('rSenha',this)">Ver</button></div><button class="btn-gold" onclick="registar()">Criar conta</button><p class="msg" id="authMsg2"></p></div>
+</div></div></div>
+<div id="app" class="hidden"><header class="topbar"><div class="brand"><div class="brand-logo"><img src="/logo.png"></div><div><b>Tonga's BBQ</b><br><small>Polana Caniço B • <span id="dataTop"></span></small></div></div><div class="top-actions"><button class="btn" onclick="toggleMenu()">Menu</button><img id="meuAvatar" class="avatar-top" src="" onclick="abrirPerfil()"><button class="btn btn-dark" onclick="abrirPerfil()">Meu perfil</button><button class="btn" onclick="sair()">Sair</button></div></header>
+<div class="layout"><aside class="sidebar" id="sidebar"><div class="perfil"><img id="sideFoto" src=""><div><b id="saudacao">Ola</b><br><small id="infoUser" style="color:#CFC3AE"></small><br><span id="meusPontos" class="badge-pontos"></span></div></div>
+<h4>MENU</h4><div><button data-sec="produtosSec" onclick="mostrarSec('produtosSec',this)">🔥 MENU - Ver & Comprar</button><button data-sec="minhasEncomendasSec" onclick="mostrarSec('minhasEncomendasSec',this)">🛒 Minhas Encomendas</button></div>
+<h4 id="tituloAdmin" class="hidden">ADMIN / CEO</h4><div id="menuAdmin" class="hidden"><button data-sec="dashSec" onclick="mostrarSec('dashSec',this)">📊 Dashboard</button><button data-sec="vendasSec" onclick="mostrarSec('vendasSec',this)">💰 Vender</button><button data-sec="pedidosSec" onclick="mostrarSec('pedidosSec',this)">📥 Pedidos de Encomendas</button><button data-sec="stockSec" onclick="mostrarSec('stockSec',this)">📦 Stock</button><button data-sec="dividasSec" onclick="mostrarSec('dividasSec',this)">💳 Dividas</button><button data-sec="pessoasSec" onclick="mostrarSec('pessoasSec',this)">👥 Pessoas</button></div>
+<h4>Conta</h4><button onclick="abrirPerfil()">Trocar minha foto</button><button class="sair" onclick="sair()">Sair</button></aside>
+<main class="main">
+<div id="produtosSec" class="card"><h2>🔥 MENU TONGA'S BBQ</h2><p style="color:#888;font-size:13px">Polana Caniço B, Rua Carlos Cardoso • 84 942 0808 • Ganhas 1 ponto a cada 100 MT</p><input id="pesquisaProd" placeholder="Pesquisar... Ex: Prego" oninput="carregarDados()"><div id="gridProd" class="prod-grid"></div>
+<div id="boxAddProd" class="hidden" style="border-top:2px dashed #E8B84B;padding-top:14px;margin-top:14px"><h3>➕ Adicionar Produto COM FOTO - So Admin</h3><input id="pNome" placeholder="Nome - ex: Prego no Pao"><input id="pPreco" type="number" placeholder="Preco MT"><input id="pStock" type="number" placeholder="Stock"><input id="pCat" placeholder="Categoria"><input id="pDesc" placeholder="Descricao"><label style="font-size:12px;font-weight:700">Foto do produto</label><input type="file" id="pFotoFile" accept="image/*" onchange="previewFoto(this)"><button class="btn" onclick="document.getElementById('pFotoFile').click()">📷 Tirar / Escolher Foto</button><img id="pFotoPrev" style="width:100%;height:140px;object-fit:cover;border-radius:12px;display:none;margin-top:8px"><input id="pFotoUrl" placeholder="Ou cola link da foto"><button class="btn btn-green" onclick="salvarProduto()">💾 Guardar Produto</button></div></div>
+<div id="minhasEncomendasSec" class="card hidden"><h2>🛒 Minhas Encomendas</h2><div id="listaMinhasEnc"></div></div>
+<div id="dashSec" class="card hidden"><h2>📊 Dashboard - So Admin</h2><p>Total Vendas: <b id="tVendas">0 MT</b> | Dividas: <b id="tDividas">0 MT</b> | Clientes: <b id="tClientes">0</b></p><div id="quemComprouGrid"></div></div>
+<div id="vendasSec" class="card hidden"><h2>💰 Vender - So Admin</h2><select id="vProd"></select><input id="vQtd" type="number" value="1"><input id="vClienteTel" placeholder="Telefone do cliente"><label>Pagamento</label><div class="pay-box" id="payVendas"><button onclick="selPay('vendas','M-Pesa',this)" class="on">📱 M-Pesa</button><button onclick="selPay('vendas','e-Mola',this)">📱 e-Mola</button><button onclick="selPay('vendas','Dinheiro',this)">💵 Dinheiro</button><button onclick="selPay('vendas','Divida',this)">💳 Divida</button></div><input id="vPayNum" placeholder="Numero M-Pesa / e-Mola"><button class="btn btn-green" onclick="vender()">Confirmar Venda</button></div>
+<div id="pedidosSec" class="card hidden"><h2>📥 Pedidos - So Admin</h2><div id="listaPedidosEnc"></div></div>
+<div id="stockSec" class="card hidden"><h2>📦 Stock - So Admin</h2><div id="listaStock"></div></div>
+<div id="dividasSec" class="card hidden"><h2>💳 Dividas - So Admin</h2><div id="listaDividas"></div></div>
+<div id="pessoasSec" class="card hidden"><h2>👥 Pessoas - So Admin</h2><div id="listaPessoas"></div></div>
+</main></div></div>
+<div id="modalPerfil" class="modal hidden"><div class="box"><h2>Meu Perfil</h2><img id="perfilFoto" style="width:90px;height:90px;border-radius:50%;object-fit:cover;display:block;margin:0 auto"><input type="file" accept="image/*" onchange="trocarFoto(this)"><input id="perfilNome" placeholder="Nome"><button class="btn btn-green" style="width:100%" onclick="salvarPerfil()">Guardar</button><button class="btn" style="width:100%;margin-top:8px" onclick="fecharModal('modalPerfil')">Fechar</button></div></div>
+<div id="modalEncomenda" class="modal hidden"><div class="box"><h2 id="encProdNome">Encomendar</h2><p id="encProdPreco"></p><input id="encQtd" type="number" value="1"><input id="encBairro" placeholder="Bairro / Local de entrega - ex: Polana Canico B"><label>Pagamento</label><div class="pay-box"><button onclick="selPay('enc','M-Pesa',this)" class="on">📱 M-Pesa</button><button onclick="selPay('enc','e-Mola',this)">📱 e-Mola</button><button onclick="selPay('enc','Dinheiro',this)">💵 Dinheiro na Entrega</button></div><input id="encPayNum" placeholder="Teu numero M-Pesa / e-Mola"><button class="btn btn-green" style="width:100%" onclick="confirmarEncomenda()">Confirmar Encomenda</button><button class="btn" style="width:100%;margin-top:8px" onclick="fecharModal('modalEncomenda')">Cancelar</button></div></div>
+<div id="toast" style="position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#1F150C;color:#fff;padding:12px 20px;border-radius:999px;z-index:9999;font-weight:700;display:none"></div>
+<script>
+let token=localStorage.getItem('token')||'';let ME=null,PRODS=[],ENC_PROD=null,PAY_V='M-Pesa',PAY_E='M-Pesa',FOTO_TEMP='';
+function H(){return {'Content-Type':'application/json','Authorization':'Bearer '+token}}function toast(m){let t=document.getElementById('toast');t.innerText=m;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',2600)}
+function mostrarLogin(){document.getElementById('formLogin').classList.remove('hidden');document.getElementById('formRegistar').classList.add('hidden');document.getElementById('tabLogin').classList.add('on');document.getElementById('tabRegisto').classList.remove('on')}
+function mostrarRegisto(){document.getElementById('formLogin').classList.add('hidden');document.getElementById('formRegistar').classList.remove('hidden');document.getElementById('tabLogin').classList.remove('on');document.getElementById('tabRegisto').classList.add('on')}
+function mostrarSenha(id,b){let e=document.getElementById(id);e.type=e.type==='password'?'text':'password';b.innerText=e.type==='password'?'Ver':'Esconder'}
+function toggleMenu(){document.getElementById('sidebar').classList.toggle('open')}function fecharModal(id){document.getElementById(id).classList.add('hidden')}
+function selPay(t,v,b){if(t==='vendas')PAY_V=v;else PAY_E=v;b.parentElement.querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on')}
+async function api(u,m,b){let r=await fetch(u,{method:m||'GET',headers:H(),body:b?JSON.stringify(b):undefined});let d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.detail||'Erro');return d}
+async function login(){try{let d=await api('/api/login','POST',{tel:document.getElementById('loginTel').value.trim(),senha:document.getElementById('loginSenha').value});token=d.token;localStorage.setItem('token',token);await init();}catch(e){document.getElementById('authMsg').innerText=e.message}}
+async function registar(){try{let d=await api('/api/register','POST',{nome:document.getElementById('rNome').value.trim(),tel:document.getElementById('rTel').value.trim(),senha:document.getElementById('rSenha').value});token=d.token;localStorage.setItem('token',token);toast('Bem-vindo ao Tonga\\'s!');await init();}catch(e){document.getElementById('authMsg2').innerText=e.message}}
+function sair(){localStorage.removeItem('token');token='';location.reload()}
+function mostrarSec(id,btn){if(ME&&!ME.is_admin){let proib=['dashSec','vendasSec','stockSec','dividasSec','pessoasSec','pedidosSec'];if(proib.includes(id)){alert('Como Cliente so podes ver MENU e Minhas Encomendas.');id='produtosSec';btn=document.querySelector('[data-sec="produtosSec"]');}}['produtosSec','minhasEncomendasSec','dashSec','vendasSec','pedidosSec','stockSec','dividasSec','pessoasSec'].forEach(s=>{let el=document.getElementById(s);if(el)el.classList.add('hidden')});let t=document.getElementById(id);if(t)t.classList.remove('hidden');document.querySelectorAll('.sidebar button[data-sec]').forEach(b=>b.classList.remove('on'));if(btn)btn.classList.add('on');document.getElementById('sidebar').classList.remove('open')}
+async function init(){if(!token)return;try{ME=await api('/api/me');}catch(e){localStorage.removeItem('token');return}document.getElementById('loginPage').classList.add('hidden');document.getElementById('app').classList.remove('hidden');document.getElementById('saudacao').innerText='Ola, '+ME.nome;document.getElementById('infoUser').innerText=ME.tipo+' • '+ME.tel;document.getElementById('meusPontos').innerText='⭐ '+(ME.pontos||0)+' pontos';if(ME.foto){document.getElementById('meuAvatar').src=ME.foto;document.getElementById('sideFoto').src=ME.foto}if(ME.is_admin){document.getElementById('menuAdmin').classList.remove('hidden');document.getElementById('tituloAdmin').classList.remove('hidden');document.getElementById('boxAddProd').classList.remove('hidden')}document.getElementById('dataTop').innerText=new Date().toLocaleDateString('pt-MZ');await carregarDados();mostrarSec('produtosSec',document.querySelector('[data-sec="produtosSec"]'))}
+async function carregarDados(){let d=await api('/api/dados');PRODS=d.produtos||[];let q=(document.getElementById('pesquisaProd').value||'').toLowerCase();let f=PRODS.filter(p=>p.nome.toLowerCase().includes(q));document.getElementById('gridProd').innerHTML=f.map(p=>`<div class="prod-card"><img src="${p.foto||''}" onerror="this.src='/fundo.jpg'"><h3 style="margin:8px 0 2px">${p.nome}</h3><p style="color:#888;font-size:12px;margin:0">${p.desc||''}</p><p><b>${p.preco} MT</b> • Stock: ${p.stock}</p><div class="flex"><button class="btn btn-green" onclick="abrirEncomenda(${p.id})">🛒 Comprar</button>${ME&&ME.is_admin?`<button class="btn btn-red" onclick="apagarProduto(${p.id})">Apagar</button>`:''}</div></div>`).join('')||'<p>Nenhum produto.</p>';document.getElementById('vProd').innerHTML=PRODS.map(p=>`<option value="${p.id}">${p.nome} - ${p.preco} MT</option>`).join('');document.getElementById('listaMinhasEnc').innerHTML=(d.minhas_encomendas||[]).map(e=>`<div class="linha"><b>${e.produto_nome} x${e.qtd}</b> - ${e.total} MT • ${e.pagamento}<br><span>${e.estado}</span> ${e.estado!=='Cancelada'&&e.estado!=='Entregue'?`<button class="btn btn-red" onclick="cancelarEnc(${e.id})">Cancelar</button>`:''}<br><small>${e.bairro||''} • ${e.data||''}</small></div>`).join('')||'<p>Sem encomendas.</p>';if(ME&&ME.is_admin){document.getElementById('tVendas').innerText=(d.total_vendas||0)+' MT';document.getElementById('tDividas').innerText=(d.total_dividas||0)+' MT';document.getElementById('tClientes').innerText=d.total_clientes||0;document.getElementById('listaPedidosEnc').innerHTML=(d.todas_encomendas||[]).map(e=>`<div class="linha"><b>${e.cliente_nome} - ${e.produto_nome} x${e.qtd}</b> - ${e.total} MT • ${e.pagamento}<br><span>${e.estado}</span><br><button class="btn" onclick="mudarEstadoEnc(${e.id},'Preparacao')">Preparacao</button><button class="btn" onclick="mudarEstadoEnc(${e.id},'Pronta')">Pronta</button><button class="btn btn-green" onclick="mudarEstadoEnc(${e.id},'Entregue')">Entregar</button><button class="btn btn-red" onclick="mudarEstadoEnc(${e.id},'Cancelada')">Cancelar</button></div>`).join('')||'<p>Sem pedidos.</p>';document.getElementById('listaStock').innerHTML=PRODS.map(p=>`<div class="linha"><b>${p.nome}</b> - Stock: ${p.stock} <button class="btn" onclick="addStock(${p.id})">+ Stock</button></div>`).join('');document.getElementById('listaDividas').innerHTML=(d.dividas||[]).map(x=>`<div class="linha"><b>${x.cliente_nome}</b> - ${x.valor} MT <button class="btn btn-green" onclick="pagarDivida(${x.id})">Marcar Pago</button></div>`).join('')||'<p>Sem dividas.</p>';document.getElementById('listaPessoas').innerHTML=(d.pessoas||[]).map(u=>`<div class="linha"><b>${u.nome}</b> - ${u.tel} • ${u.tipo} • ⭐ ${u.pontos||0}</div>`).join('');document.getElementById('quemComprouGrid').innerHTML=(d.ultimas_vendas||[]).map(v=>`<div class="linha"><b>${v.cliente_nome}</b> comprou ${v.produto_nome} - ${v.total} MT</div>`).join('');}}
+function previewFoto(inp){let f=inp.files[0];if(!f)return;let r=new FileReader();r.onload=e=>{FOTO_TEMP=e.target.result;let im=document.getElementById('pFotoPrev');im.src=FOTO_TEMP;im.style.display='block'};r.readAsDataURL(f)}
+async function salvarProduto(){try{let b={nome:document.getElementById('pNome').value,preco:parseFloat(document.getElementById('pPreco').value||0),stock:parseInt(document.getElementById('pStock').value||0),categoria:document.getElementById('pCat').value,desc:document.getElementById('pDesc').value,foto:FOTO_TEMP||document.getElementById('pFotoUrl').value};await api('/api/produto','POST',b);toast('Produto guardado COM FOTO!');FOTO_TEMP='';await carregarDados();}catch(e){alert(e.message)}}
+async function apagarProduto(id){if(!confirm('Apagar?'))return;await api('/api/produto/'+id,'DELETE');await carregarDados()}
+async function addStock(id){let q=prompt('Quanto adicionar?','10');if(!q)return;await api('/api/stock','POST',{id:parseInt(id),qtd:parseInt(q)});await carregarDados()}
+function abrirEncomenda(id){ENC_PROD=PRODS.find(p=>p.id===id);document.getElementById('encProdNome').innerText=ENC_PROD.nome;document.getElementById('encProdPreco').innerText=ENC_PROD.preco+' MT';document.getElementById('modalEncomenda').classList.remove('hidden')}
+async function confirmarEncomenda(){try{await api('/api/encomenda','POST',{produto_id:ENC_PROD.id,qtd:parseInt(document.getElementById('encQtd').value||1),bairro:document.getElementById('encBairro').value,pagamento:PAY_E,pay_num:document.getElementById('encPayNum').value});toast('Encomenda feita!');fecharModal('modalEncomenda');await carregarDados();}catch(e){alert(e.message)}}
+async function cancelarEnc(id){if(!confirm('Cancelar?'))return;await api('/api/encomenda/'+id+'/cancelar','POST',{});await carregarDados()}
+async function mudarEstadoEnc(id,est){await api('/api/encomenda/'+id+'/estado','POST',{estado:est});await carregarDados()}
+async function vender(){try{await api('/api/venda','POST',{produto_id:parseInt(document.getElementById('vProd').value),qtd:parseInt(document.getElementById('vQtd').value||1),cliente_tel:document.getElementById('vClienteTel').value,pagamento:PAY_V,pay_num:document.getElementById('vPayNum').value});toast('Venda feita!');await carregarDados();}catch(e){alert(e.message)}}
+async function pagarDivida(id){await api('/api/divida/'+id+'/pagar','POST',{});await carregarDados()}
+function abrirPerfil(){document.getElementById('perfilNome').value=ME?ME.nome:'';document.getElementById('perfilFoto').src=ME&&ME.foto?ME.foto:'';document.getElementById('modalPerfil').classList.remove('hidden')}
+function trocarFoto(inp){let f=inp.files[0];if(!f)return;let r=new FileReader();r.onload=e=>{document.getElementById('perfilFoto').src=e.target.result};r.readAsDataURL(f)}
+async function salvarPerfil(){await api('/api/perfil','POST',{nome:document.getElementById('perfilNome').value,foto:document.getElementById('perfilFoto').src.includes('data:')?document.getElementById('perfilFoto').src:''});toast('Perfil guardado');fecharModal('modalPerfil');await init()}
+init();</script></body></html>"""
 
-@app.route('/logo.png')
-def logo():
-    try:
-        return send_file('logo.png', mimetype='image/png')
-    except:
-        return "logo", 404
+@app.get("/", response_class=HTMLResponse)
+async def home(): return HTML
+@app.get("/logo.png")
+async def logo():
+    if os.path.exists("logo.png"): return FileResponse("logo.png")
+    return RedirectResponse("https://images.unsplash.com/photo-1555939594-58d7cb561ad1?w=800")
+@app.get("/fundo.jpg")
+async def fundo():
+    if os.path.exists("fundo.jpg"): return FileResponse("fundo.jpg")
+    return RedirectResponse("https://images.unsplash.com/photo-1555939594-58d7cb561ad1?w=1400")
 
-def layout(titulo, conteudo):
-    nome = session.get('nome','Tongas')
-    tipo = session.get('tipo','admin')
-    # ===== CLIENTE =====
-    if tipo == 'cliente':
-        menu = f"""
-        <a class="menu-item {'active' if titulo=='Dashboard' else ''}" href="/dashboard">🍔 Menu / Produtos</a>
-        <a class="menu-item {'active' if titulo=='Meus Pedidos' else ''}" href="/meus-pedidos">🧾 Meus Pedidos</a>
-        <a class="menu-item {'active' if titulo=='Perfil' else ''}" href="/perfil">⚙️ Meu Perfil</a>
-        <a class="menu-item" href="/logout">🚪 Sair</a>
-        """
-        return f"""<html><head><meta name="viewport" content="width=device-width, initial-scale=1"><meta charset="utf-8"><title>TONGA'S BBQ - {titulo}</title>
-        <style>*{{box-sizing:border-box;font-family:Arial}}body{{background:#FFF8ED;color:#1a120b;margin:0}}.top{{display:flex;align-items:center;gap:10px;padding:10px;background:#1a120b;color:white;position:sticky;top:0;z-index:10}}.btn-top{{background:white;color:black;border:none;padding:10px 14px;border-radius:12px;font-weight:700}}#menu{{position:fixed;top:0;left:-300px;width:280px;height:100%;background:#1a120b;z-index:20;transition:0.3s;padding:15px}}#menu.open{{left:0}}.overlay{{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:15}}.overlay.show{{display:block}}.menu-item{{display:block;padding:14px;border-radius:12px;color:white;text-decoration:none;font-weight:700;margin:5px 0}}.menu-item.active{{background:#FFC700;color:black}}.wrap{{padding:15px;max-width:600px;margin:0 auto}}.card{{background:white;padding:15px;border-radius:16px;margin:10px 0;box-shadow:0 1px 5px #ddd}}input,select{{width:100%;padding:14px;border-radius:12px;border:1px solid #ddd;margin:6px 0}}.btn{{width:100%;padding:14px;background:#E8291C;color:white;border:none;border-radius:12px;font-weight:800;cursor:pointer;margin-top:8px}}.btn-amarelo{{background:#FFC700;color:black}}.btn-verde{{background:#22c55e;color:white}}table{{width:100%}}th,td{{padding:10px;border-bottom:1px solid #eee;text-align:left}}a{{color:#E8291C}}</style>
-        <script>function toggleMenu(){{document.getElementById('menu').classList.toggle('open');document.getElementById('ov').classList.toggle('show')}}</script></head><body>
-        <div class="top"><button class="btn-top" onclick="toggleMenu()">☰</button><img src="/logo.png" style="height:50px" onerror="this.outerHTML='<b>TONGA\\'S BBQ</b>'"><div style="margin-left:auto">👤 {nome}</div></div>
-        <div id="ov" class="overlay" onclick="toggleMenu()"></div><div id="menu"><div style="color:#888;font-weight:800">CLIENTE</div>{menu}</div>
-        <div class="wrap"><img src="/logo.png" style="width:180px;display:block;margin:0 auto" onerror="this.style.display='none'"><p style="text-align:center;color:#888">WhatsApp: 870 519 570 • Chamadas: 856 739 601</p><h2>{titulo}</h2>{conteudo}</div></body></html>"""
-    # ===== ADMIN / FUNCIONARIO =====
-    menu = f"""
-    <div style="font-weight:900;color:#888">ADMIN</div>
-    <a class="menu-item {'active' if titulo=='Dashboard' else ''}" href="/dashboard">🏠 Dashboard</a>
-    <a class="menu-item {'active' if titulo=='Produtos' else ''}" href="/produtos">🍔 Produtos</a>
-    <a class="menu-item {'active' if titulo=='Vendas' else ''}" href="/vendas">📦 Vendas</a>
-    <a class="menu-item {'active' if titulo=='Produção' else ''}" href="/producao">🏭 Produção</a>
-    <a class="menu-item {'active' if titulo=='Caixa' else ''}" href="/caixa">💰 Caixa / Despesas</a>
-    <a class="menu-item {'active' if titulo=='Fornecedores' else ''}" href="/fornecedores">🛒 Fornecedores / Compras</a>
-    <a class="menu-item {'active' if titulo=='Encomendas' else ''}" href="/encomendas">🎂 Encomendas</a>
-    <a class="menu-item {'active' if titulo=='Dívidas' else ''}" href="/dividas">💳 Dívidas</a>
-    <a class="menu-item {'active' if titulo=='Pessoas' else ''}" href="/pessoas">👥 Pessoas</a>
-    <a class="menu-item {'active' if titulo=='Painel Admin' else ''}" href="/admin">📊 Painel Admin</a>
-    <a class="menu-item {'active' if titulo=='Histórico' else ''}" href="/historico">📜 Histórico</a>
-    <a class="menu-item {'active' if titulo=='Sugestões' else ''}" href="/sugestoes">💡 Sugestões</a>
-    <div style="color:#888;font-size:12px;letter-spacing:2px;margin:15px 0 5px;font-weight:800">CONTA</div>
-    <a class="menu-item {'active' if titulo=='Perfil' else ''}" href="/perfil">⚙️ Meu Perfil</a>
-    <a class="menu-item" href="/logout">🚪 Sair</a>
-    """
-    return f"""<html><head><meta name="viewport" content="width=device-width, initial-scale=1"><meta charset="utf-8"><title>TONGA'S BBQ - {titulo}</title>
-    <style>*{{box-sizing:border-box;font-family:Arial}}body{{background:#121212;color:white;margin:0}}.top{{display:flex;align-items:center;gap:10px;padding:10px;background:#1a120b;position:sticky;top:0;z-index:10}}.btn-top{{background:white;color:black;border:none;padding:10px 14px;border-radius:12px;font-weight:700}}#menu{{position:fixed;top:0;left:-300px;width:280px;height:100%;background:#1a120b;z-index:20;transition:0.3s;padding:15px;overflow:auto}}#menu.open{{left:0}}.overlay{{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:15}}.overlay.show{{display:block}}.menu-item{{display:block;padding:12px 14px;border-radius:12px;color:#e8dcc8;text-decoration:none;font-weight:700;margin:4px 0}}.menu-item.active{{background:#FFC700;color:black}}.wrap{{padding:15px;max-width:600px;margin:0 auto}}.card{{background:#1e1e1e;border:1px solid #333;padding:15px;border-radius:16px;margin:10px 0}}input,select{{width:100%;padding:14px;border-radius:12px;border:1px solid #333;background:#2a2a2a;color:white;margin:6px 0}}.btn{{width:100%;padding:14px;background:#E8291C;color:white;border:none;border-radius:12px;font-weight:800;cursor:pointer;margin-top:8px}}.btn-amarelo{{background:#FFC700;color:black}}.btn-verde{{background:#22c55e;color:white}}table{{width:100%}}th,td{{padding:10px;border-bottom:1px solid #333;text-align:left}}a{{color:#FFC700}}</style>
-    <script>function toggleMenu(){{document.getElementById('menu').classList.toggle('open');document.getElementById('ov').classList.toggle('show')}}</script></head><body>
-    <div class="top"><button class="btn-top" onclick="toggleMenu()">☰</button><img src="/logo.png" style="height:50px" onerror="this.outerHTML='<b>TONGA\\'S BBQ</b>'"><div style="margin-left:auto">🔔 👤</div></div>
-    <div id="ov" class="overlay" onclick="toggleMenu()"></div><div id="menu">{menu}</div>
-    <div class="wrap"><h2>{titulo}</h2><p style="color:#aaa">Olá, {nome} • {tipo.upper()} • WhatsApp: 870 519 570 • Chamadas: 856 739 601</p>{conteudo}</div></body></html>"""
+@app.post("/api/register")
+async def register(req: Request):
+    b=await req.json(); db=load_db()
+    if not b.get("nome") or not b.get("tel") or not b.get("senha"): return JSONResponse({"detail":"Preenche nome, telefone e senha"},400)
+    if any(u["tel"]==b["tel"] for u in db["users"]): return JSONResponse({"detail":"Telefone ja existe"},400)
+    u={"id":len(db["users"])+1,"nome":b["nome"],"tel":b["tel"],"senha":hash_pw(b["senha"]),"tipo":"Cliente","is_admin":False,"foto":"","pontos":0}
+    db["users"].append(u); tok=secrets.token_hex(16); db["tokens"][tok]=u["tel"]; save_db(db); return {"token":tok}
+@app.post("/api/login")
+async def login(req: Request):
+    b=await req.json(); db=load_db()
+    u=next((x for x in db["users"] if x["tel"]==b.get("tel") and x["senha"]==hash_pw(b.get("senha",""))), None)
+    if not u: return JSONResponse({"detail":"Telefone ou senha errada"},401)
+    tok=secrets.token_hex(16); db["tokens"][tok]=u["tel"]; save_db(db); return {"token":tok}
+def auth(req: Request):
+    db=load_db(); tok=(req.headers.get("Authorization") or "").replace("Bearer ",""); u=get_user(db,tok)
+    if not u: raise Exception("Nao autorizado")
+    return db,u
+@app.get("/api/me")
+async def me(req: Request):
+    try: db,u=auth(req)
+    except: return JSONResponse({"detail":"Nao autorizado"},401)
+    return {"nome":u["nome"],"tel":u["tel"],"tipo":u["tipo"],"is_admin":u["is_admin"],"foto":u.get("foto",""),"pontos":u.get("pontos",0)}
+@app.get("/api/dados")
+async def dados(req: Request):
+    try: db,u=auth(req)
+    except: return JSONResponse({"detail":"Nao autorizado"},401)
+    minhas=[e for e in db["encomendas"] if e["cliente_tel"]==u["tel"]]
+    for e in db["encomendas"]:
+        p=next((x for x in db["produtos"] if x["id"]==e["produto_id"]),{}); e["produto_nome"]=p.get("nome","Produto")
+    out={"produtos":db["produtos"],"minhas_encomendas":minhas}
+    if u["is_admin"]:
+        out.update({"todas_encomendas":db["encomendas"],"dividas":db["dividas"],"pessoas":db["users"],"total_vendas":sum(v["total"] for v in db["vendas"]),"total_dividas":sum(d["valor"] for d in db["dividas"] if not d.get("pago")),"total_clientes":len(db["users"]),"ultimas_vendas":db["vendas"][-10:]})
+    return out
+@app.post("/api/produto")
+async def add_prod(req: Request):
+    try: db,u=auth(req)
+    except: return JSONResponse({"detail":"Nao autorizado"},401)
+    if not u["is_admin"]: return JSONResponse({"detail":"So Admin"},403)
+    b=await req.json(); p={"id":max([x["id"] for x in db["produtos"]],default=0)+1,"nome":b["nome"],"preco":float(b.get("preco",0)),"stock":int(b.get("stock",0)),"categoria":b.get("categoria",""),"desc":b.get("desc",""),"foto":b.get("foto","")}; db["produtos"].append(p); save_db(db); return p
+@app.delete("/api/produto/{pid}")
+async def del_prod(pid:int, req: Request):
+    try: db,u=auth(req)
+    except: return JSONResponse({"detail":"Nao autorizado"},401)
+    db["produtos"]=[x for x in db["produtos"] if x["id"]!=pid]; save_db(db); return {"ok":True}
+@app.post("/api/stock")
+async def stock(req: Request):
+    try: db,u=auth(req)
+    except: return JSONResponse({"detail":"Nao autorizado"},401)
+    b=await req.json(); p=next((x for x in db["produtos"] if x["id"]==b["id"]),None)
+    if p: p["stock"]+=int(b.get("qtd",0)); save_db(db)
+    return {"ok":True}
+@app.post("/api/encomenda")
+async def encomenda(req: Request):
+    try: db,u=auth(req)
+    except: return JSONResponse({"detail":"Nao autorizado"},401)
+    b=await req.json(); p=next((x for x in db["produtos"] if x["id"]==b["produto_id"]),None)
+    if not p or p["stock"]<int(b.get("qtd",1)): return JSONResponse({"detail":"Sem stock"},400)
+    qtd=int(b.get("qtd",1)); total=p["preco"]*qtd; p["stock"]-=qtd; u["pontos"]=u.get("pontos",0)+int(total//100)
+    e={"id":len(db["encomendas"])+1,"cliente_tel":u["tel"],"cliente_nome":u["nome"],"produto_id":p["id"],"qtd":qtd,"total":total,"pagamento":b.get("pagamento","M-Pesa"),"pay_num":b.get("pay_num",""),"bairro":b.get("bairro",""),"estado":"Recebida","data":datetime.now().strftime("%d/%m %H:%M")}
+    db["encomendas"].append(e); save_db(db); return e
+@app.post("/api/encomenda/{eid}/cancelar")
+async def canc_enc(eid:int, req: Request):
+    try: db,u=auth(req)
+    except: return JSONResponse({"detail":"Nao autorizado"},401)
+    e=next((x for x in db["encomendas"] if x["id"]==eid),None)
+    if e and e["estado"] not in ("Entregue","Cancelada"): e["estado"]="Cancelada"; save_db(db)
+    return {"ok":True}
+@app.post("/api/encomenda/{eid}/estado")
+async def estado_enc(eid:int, req: Request):
+    try: db,u=auth(req)
+    except: return JSONResponse({"detail":"Nao autorizado"},401)
+    b=await req.json(); e=next((x for x in db["encomendas"] if x["id"]==eid),None)
+    if e:
+        e["estado"]=b.get("estado")
+        if b.get("estado")=="Entregue": db["vendas"].append({"id":len(db["vendas"])+1,"cliente_nome":e["cliente_nome"],"produto_nome":next((x["nome"] for x in db["produtos"] if x["id"]==e["produto_id"]),""),"total":e["total"]})
+        save_db(db)
+    return {"ok":True}
+@app.post("/api/venda")
+async def venda(req: Request):
+    try: db,u=auth(req)
+    except: return JSONResponse({"detail":"Nao autorizado"},401)
+    b=await req.json(); p=next((x for x in db["produtos"] if x["id"]==b["produto_id"]),None)
+    qtd=int(b.get("qtd",1)); total=p["preco"]*qtd; p["stock"]=max(0,p["stock"]-qtd)
+    cliente=next((x for x in db["users"] if x["tel"]==b.get("cliente_tel")),{"nome":"Cliente Balcao"})
+    if b.get("pagamento")=="Divida": db["dividas"].append({"id":len(db["dividas"])+1,"cliente_nome":cliente["nome"],"valor":total,"pagamento":"Divida","pago":False})
+    else: db["vendas"].append({"id":len(db["vendas"])+1,"cliente_nome":cliente["nome"],"produto_nome":p["nome"],"total":total})
+    save_db(db); return {"ok":True}
+@app.post("/api/divida/{did}/pagar")
+async def pagar_div(did:int, req: Request):
+    try: db,u=auth(req)
+    except: return JSONResponse({"detail":"Nao autorizado"},401)
+    d=next((x for x in db["dividas"] if x["id"]==did),None)
+    if d: d["pago"]=True; save_db(db)
+    return {"ok":True}
+@app.post("/api/perfil")
+async def perfil(req: Request):
+    try: db,u=auth(req)
+    except: return JSONResponse({"detail":"Nao autorizado"},401)
+    b=await req.json(); u["nome"]=b.get("nome") or u["nome"]
+    if b.get("foto"): u["foto"]=b["foto"]
+    save_db(db); return {"ok":True}
 
-def pagina(titulo, conteudo):
-    if 'usuario' not in session: return redirect(url_for('index'))
-    return render_template_string(layout(titulo, conteudo))
-
-def form_produto():
-    return "".join([f"<option value='{p['id']}'>{p['nome']} - {p['preco']} MZN</option>" for p in produtos])
-
-@app.route('/', methods=['GET','POST'])
-def index():
-    erro=""
-    if request.method=='POST':
-        tel=request.form.get('telefone',''); senha=request.form.get('senha',''); tipo=request.form.get('tipo','admin'); modo=request.form.get('modo','entrar'); nome=request.form.get('nome','Cliente')
-        if modo=='criar':
-            USUARIOS[tel]={'senha':senha,'tipo':'cliente','nome':nome}; session.update({'usuario':tel,'nome':nome,'tipo':'cliente'}); return redirect('/dashboard')
-        if tel in USUARIOS and USUARIOS[tel]['senha']==senha and USUARIOS[tel]['tipo']==tipo:
-            session.update({'usuario':tel,'nome':USUARIOS[tel]['nome'],'tipo':tipo}); historico.append(f"Login {USUARIOS[tel]['nome']} - {datetime.now().strftime('%d/%m %H:%M')}"); return redirect('/dashboard')
-        erro="Telefone, senha ou tipo errado!"
-    return render_template_string(f"""<html><head><meta name="viewport" content="width=device-width, initial-scale=1"><meta charset="utf-8"><style>*{{box-sizing:border-box;font-family:Arial}}body{{background:#FFF8ED;margin:0;padding:16px}}.card{{max-width:420px;margin:0 auto}}input{{width:100%;padding:16px;border-radius:14px;border:1px solid #eee;margin:8px 0;font-size:18px}}.tabs{{display:flex;background:#F5EEDD;border-radius:16px;padding:5px}}.tab{{flex:1;padding:12px;border:none;border-radius:12px;font-weight:700;cursor:pointer;background:transparent}}.tab.active{{background:#1a120b;color:white}}.btn{{width:100%;padding:16px;background:#E8291C;color:white;border:none;border-radius:14px;font-size:20px;font-weight:800}}</style>
-    <script>function t(x){{document.getElementById('tipo').value=x;document.querySelectorAll('.tab').forEach(b=>b.classList.remove('active'));document.getElementById('b-'+x).classList.add('active')}}function m(x){{document.getElementById('modo').value=x;document.getElementById('nome-div').style.display=x=='criar'?'block':'none';document.getElementById('btn-submit').innerText=x=='criar'?'CRIAR CONTA →':'ENTRAR →'}}function ver(){{var i=document.getElementById('senha');i.type=i.type=='password'?'text':'password'}}</script></head><body>
-    <div style="text-align:center"><img src="/logo.png" style="width:280px;max-width:90%" onerror="this.outerHTML='<h1>TONGA\\'S BBQ</h1>'"><p><b>GOOD IS NICE</b><br>WhatsApp: 870 519 570 • Chamadas: 856 739 601<br>Matola</p></div>
-    <form method="POST" class="card"><input type="hidden" name="tipo" id="tipo" value="admin"><input type="hidden" name="modo" id="modo" value="entrar">
-    <div class="tabs"><button type="button" id="b-admin" class="tab active" onclick="t('admin')">🟠 Admin</button><button type="button" id="b-funcionario" class="tab" onclick="t('funcionario')">🟢 Funcionário</button><button type="button" id="b-cliente" class="tab" onclick="t('cliente')">🔵 Cliente</button></div>
-    <div style="display:flex;gap:8px;margin:10px 0"><button type="button" onclick="m('entrar')" style="flex:1;padding:12px;border-radius:12px;font-weight:800">ENTRAR</button><button type="button" onclick="m('criar')" style="flex:1;padding:12px;border-radius:12px;font-weight:800">CRIAR CONTA</button></div>
-    <div id="nome-div" style="display:none"><input name="nome" placeholder="Teu nome"></div>
-    <input name="telefone" placeholder="840000000" value="840000000" required>
-    <div style="position:relative"><input type="password" id="senha" name="senha" placeholder="••••••••" required><button type="button" onclick="ver()" style="position:absolute;right:10px;top:18px;padding:8px;border-radius:10px;border:none">👁️</button></div>
-    <p style="color:red;text-align:center">{erro}</p><button id="btn-submit" class="btn">ENTRAR →</button><p style="text-align:center;color:#888">Admin: 840000000 / Tongas12345<br>Funcionário: 841111111 / 1234<br>Cliente: 842222222 / 1234</p></form></body></html>""")
-
-@app.route('/dashboard')
-def dashboard():
-    if session.get('tipo') == 'cliente':
-        cards = "".join([f"<div class='card'><img src='/static/{p.get('foto','foto1.jpg')}' style='width:100%;height:170px;object-fit:cover;border-radius:12px' onerror=\"this.style.display='none'\"><div style='display:flex;justify-content:space-between;align-items:center;margin-top:8px'><div><b style='font-size:18px'>{p['nome']}</b><br><span style='color:#888;font-size:12px'>{p.get('cat','')}</span><br><b style='color:#E8291C'>{p['preco']} MZN</b> • Est: {p['estoque']}</div><form method='POST' action='/vender'><input type='hidden' name='pid' value='{p['id']}'><input type='hidden' name='qtd' value='1'><button style='background:#E8291C;color:white;border:none;padding:12px 16px;border-radius:12px;font-weight:800'>PEDIR →</button></form></div></div>" for p in produtos])
-        return pagina('Dashboard', f"<h3>😋 Olá {session.get('nome')}! O que vais comer hoje?</h3>{cards}<div class='card'><p>📱 WhatsApp: <a href='https://wa.me/258870519570'>870 519 570</a><br>📞 Chamadas: <a href='tel:+258856739601'>856 739 601</a></p></div>")
-    total=sum(v['total'] for v in vendas); saldo=sum(c['valor'] if c['tipo']=='entrada' else -c['valor'] for c in caixa)
-    conteudo=f"""<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div class="card"><div>💰 Vendas Hoje</div><b style="font-size:22px">{total} MZN</b></div><div class="card"><div>📦 Produtos</div><b style="font-size:22px">{len(produtos)}</b></div><div class="card"><div>🧾 Nº Vendas</div><b style="font-size:22px">{len(vendas)}</b></div><div class="card"><div>💵 Caixa</div><b style="font-size:22px">{saldo} MZN</b></div></div>
-    <div class="card"><h3>⚡ Acesso Rápido</h3><a href="/vendas"><button class="btn btn-amarelo">🛒 Nova Venda</button></a><a href="/produtos"><button class="btn">➕ Novo Produto</button></a><a href="/caixa"><button class="btn btn-verde">💰 Caixa</button></a></div>
-    <div class="card"><h3>📊 Últimas Vendas</h3>{''.join([f"<p>• {v['produto']} - {v['total']} MZN ({v.get('data','')})</p>" for v in vendas[-5:]])}</div>"""
-    return pagina('Dashboard', conteudo)
-
-@app.route('/vender', methods=['POST'])
-def vender():
-    if 'usuario' not in session: return redirect(url_for('index'))
-    pid=int(request.form.get('pid')); qtd=int(request.form.get('qtd',1))
-    for p in produtos:
-        if p['id']==pid and p['estoque']>=qtd:
-            p['estoque']-=qtd; total=p['preco']*qtd
-            vendas.append({'produto':p['nome'],'total':total,'data':datetime.now().strftime('%d/%m %H:%M'),'quem':session.get('nome'),'qtd':qtd})
-            caixa.append({'desc':f"Venda {p['nome']}",'valor':total,'tipo':'entrada'}); historico.append(f"Venda {p['nome']} - {total} MZN")
-            session['ultimo_pedido']=f"{qtd}x {p['nome']} = {total} MZN"; session['ultimo_total']=total
-            return redirect(url_for('recibo'))
-    return redirect(url_for('dashboard'))
-
-@app.route('/recibo')
-def recibo():
-    if 'usuario' not in session: return redirect(url_for('index'))
-    pedido=session.get('ultimo_pedido','Pedido'); nome=session.get('nome')
-    msg=f"Olá TONGA'S BBQ! Novo pedido: {pedido} - Cliente: {nome}"
-    link=f"https://wa.me/258870519570?text={urllib.parse.quote(msg)}"
-    return render_template_string(f"""<html><head><meta name="viewport" content="width=device-width, initial-scale=1"><meta charset="utf-8"><style>*{{box-sizing:border-box;font-family:Arial}}body{{background:#FFF8ED;padding:20px;text-align:center}}.card{{background:white;max-width:420px;margin:0 auto;padding:20px;border-radius:20px;box-shadow:0 2px 10px #ddd}}.btn{{display:block;padding:16px;border-radius:14px;font-weight:800;text-decoration:none;margin:10px 0}}</style></head><body><div class="card">
-    <img src="/logo.png" style="width:200px" onerror="this.outerHTML='<h1>TONGA\\'S BBQ</h1>'"><p><b>GOOD IS NICE</b></p><hr><h2>🧾 RECIBO</h2><p><b>Cliente:</b> {nome}</p><p><b>Pedido:</b> {pedido}</p><p><b>Data:</b> {datetime.now().strftime('%d/%m/%Y %H:%M')}</p><hr><p>Obrigado pela preferência!</p>
-    <a class="btn" style="background:#25D366;color:white" href="{link}">📱 ENVIAR RECIBO NO WHATSAPP<br>870 519 570</a>
-    <a class="btn" style="background:#1a120b;color:white" href="tel:+258856739601">📞 LIGAR PARA TONGA'S<br>856 739 601</a>
-    <a class="btn" style="background:#FFC700;color:black" href="/dashboard">← VOLTAR AO MENU</a></div></body></html>""")
-
-@app.route('/meus-pedidos')
-def meus_pedidos():
-    meus=[v for v in vendas if v.get('quem')==session.get('nome')]
-    linhas="".join([f"<tr><td>{v['produto']}</td><td>{v['total']} MZN</td><td>{v.get('data','')}</td></tr>" for v in meus])
-    return pagina('Meus Pedidos', f"<div class='card'><table><tr><th>Produto</th><th>Total</th><th>Data</th></tr>{linhas}</table><p>Total: {sum(v['total'] for v in meus)} MZN</p></div>")
-
-@app.route('/produtos', methods=['GET','POST'])
-def produtos_page():
-    if request.method=='POST': produtos.append({'id':len(produtos)+1,'nome':request.form.get('nome'),'preco':int(request.form.get('preco')),'estoque':int(request.form.get('estoque')),'foto':'foto1.jpg','cat':''})
-    linhas="".join([f"<tr><td><img src='/static/{p.get('foto','foto1.jpg')}' style='width:50px;height:50px;object-fit:cover;border-radius:8px' onerror=\"this.style.display='none'\"> {p['nome']}</td><td>{p['preco']} MZN</td><td>{p['estoque']}</td></tr>" for p in produtos])
-    return pagina('Produtos', f"<div class='card'><h3>Adicionar Produto</h3><form method='POST'><input name='nome' placeholder='🍔 Nome' required><input name='preco' type='number' placeholder='Preço' required><input name='estoque' type='number' placeholder='Estoque' required><button class='btn'>Adicionar</button></form></div><div class='card'><table><tr><th>Produto</th><th>Preço</th><th>Est.</th></tr>{linhas}</table></div>")
-
-@app.route('/vendas', methods=['GET','POST'])
-def vendas_page():
-    if request.method=='POST':
-        pid=int(request.form.get('pid')); qtd=int(request.form.get('qtd',1))
-        for p in produtos:
-            if p['id']==pid and p['estoque']>=qtd:
-                p['estoque']-=qtd; total=p['preco']*qtd; vendas.append({'produto':p['nome'],'total':total,'data':datetime.now().strftime('%d/%m %H:%M'),'quem':session.get('nome'),'qtd':qtd}); caixa.append({'desc':f"Venda {p['nome']}",'valor':total,'tipo':'entrada'}); historico.append(f"Venda {p['nome']} - {total} MZN"); session['ultimo_pedido']=f"{qtd}x {p['nome']} = {total} MZN"; return redirect(url_for('recibo'))
-    linhas="".join([f"<tr><td>{v['produto']}</td><td>{v['total']} MZN</td><td>{v.get('quem','')}</td><td>{v.get('data','')}</td></tr>" for v in vendas])
-    return pagina('Vendas', f"<div class='card'><h3>Nova Venda</h3><form method='POST'><select name='pid'>{form_produto()}</select><input name='qtd' type='number' value='1' min='1'><button class='btn btn-amarelo'>VENDER →</button></form></div><div class='card'><table><tr><th>Produto</th><th>Total</th><th>Quem</th><th>Data</th></tr>{linhas}</table></div>")
-
-@app.route('/producao', methods=['GET','POST'])
-def prod_page():
-    if request.method=='POST': producao.append({'item':request.form.get('item'),'qtd':request.form.get('qtd'),'data':datetime.now().strftime('%d/%m %H:%M')})
-    linhas="".join([f"<tr><td>{x['item']}</td><td>{x['qtd']}</td><td>{x['data']}</td></tr>" for x in producao])
-    return pagina('Produção', f"<div class='card'><form method='POST'><input name='item' placeholder='Ex: 20 Burgers' required><input name='qtd' placeholder='Quantidade' required><button class='btn'>Registar Produção</button></form></div><div class='card'><table><tr><th>Item</th><th>Qtd</th><th>Data</th></tr>{linhas}</table></div>")
-
-@app.route('/caixa', methods=['GET','POST'])
-def caixa_page():
-    if request.method=='POST': caixa.append({'desc':request.form.get('desc'),'valor':int(request.form.get('valor')),'tipo':request.form.get('tipo')})
-    saldo=sum(c['valor'] if c['tipo']=='entrada' else -c['valor'] for c in caixa)
-    linhas="".join([f"<tr><td>{c['desc']}</td><td>{'+' if c['tipo']=='entrada' else '-'}{c['valor']} MZN</td></tr>" for c in caixa])
-    return pagina('Caixa', f"<div class='card'><h2>Saldo: {saldo} MZN</h2><form method='POST'><input name='desc' placeholder='Descrição' required><input name='valor' type='number' placeholder='Valor' required><select name='tipo'><option value='entrada'>Entrada 💰</option><option value='saida'>Despesa ❌</option></select><button class='btn'>Registar</button></form></div><div class='card'><table>{linhas}</table></div>")
-
-@app.route('/fornecedores', methods=['GET','POST'])
-def forn_page():
-    if request.method=='POST': fornecedores.append({'nome':request.form.get('nome'),'item':request.form.get('item'),'valor':request.form.get('valor')})
-    linhas="".join([f"<tr><td>{f['nome']}</td><td>{f['item']}</td><td>{f['valor']} MZN</td></tr>" for f in fornecedores])
-    return pagina('Fornecedores', f"<div class='card'><form method='POST'><input name='nome' placeholder='Fornecedor' required><input name='item' placeholder='O que comprou?' required><input name='valor' type='number' placeholder='Valor' required><button class='btn'>Registar Compra</button></form></div><div class='card'><table><tr><th>Forn.</th><th>Item</th><th>Valor</th></tr>{linhas}</table></div>")
-
-@app.route('/encomendas', methods=['GET','POST'])
-def enc_page():
-    if request.method=='POST': encomendas.append({'cliente':request.form.get('cliente'),'pedido':request.form.get('pedido'),'data':request.form.get('data')})
-    linhas="".join([f"<tr><td>{e['cliente']}</td><td>{e['pedido']}</td><td>{e['data']}</td></tr>" for e in encomendas])
-    return pagina('Encomendas', f"<div class='card'><form method='POST'><input name='cliente' placeholder='Nome cliente' required><input name='pedido' placeholder='Ex: 10 Burgers para festa' required><input name='data' type='date' required><button class='btn'>Nova Encomenda</button></form></div><div class='card'><table><tr><th>Cliente</th><th>Pedido</th><th>Data</th></tr>{linhas}</table></div>")
-
-@app.route('/dividas', methods=['GET','POST'])
-def div_page():
-    if request.method=='POST': dividas.append({'quem':request.form.get('quem'),'valor':request.form.get('valor'),'desc':request.form.get('desc')})
-    total=sum(int(d['valor']) for d in dividas) if dividas else 0
-    linhas="".join([f"<tr><td>{d['quem']}</td><td>{d['valor']} MZN</td><td>{d['desc']}</td></tr>" for d in dividas])
-    return pagina('Dívidas', f"<div class='card'><h3>Total a receber: {total} MZN</h3><form method='POST'><input name='quem' placeholder='Quem deve?' required><input name='valor' type='number' placeholder='Valor' required><input name='desc' placeholder='O que comprou fiado?'><button class='btn'>Registar Dívida</button></form></div><div class='card'><table><tr><th>Quem</th><th>Valor</th><th>Obs</th></tr>{linhas}</table></div>")
-
-@app.route('/pessoas', methods=['GET','POST'])
-def pes_page():
-    if request.method=='POST': pessoas.append({'nome':request.form.get('nome'),'tipo':request.form.get('tipo'),'tel':request.form.get('tel')})
-    linhas="".join([f"<tr><td>{p['nome']}</td><td>{p['tipo']}</td><td>{p['tel']}</td></tr>" for p in pessoas])
-    return pagina('Pessoas', f"<div class='card'><form method='POST'><input name='nome' placeholder='Nome' required><select name='tipo'><option>Cliente</option><option>Funcionario</option><option>Fornecedor</option></select><input name='tel' placeholder='Telefone' required><button class='btn'>Adicionar Pessoa</button></form></div><div class='card'><table><tr><th>Nome</th><th>Tipo</th><th>Tel</th></tr>{linhas}</table></div>")
-
-@app.route('/admin')
-def admin_page():
-    total=sum(v['total'] for v in vendas)
-    return pagina('Painel Admin', f"<div class='card'><h3>👑 Painel CEO - TONGA'S BBQ</h3><p>Total Vendas: {total} MZN<br>Total Produtos: {len(produtos)}<br>Total Pessoas: {len(pessoas)}<br>Total Dívidas: {sum(int(d['valor']) for d in dividas) if dividas else 0} MZN<br>Total Encomendas: {len(encomendas)}</p><a href='/dashboard'><button class='btn btn-amarelo'>Voltar Dashboard</button></a></div>")
-
-@app.route('/historico')
-def hist_page():
-    return pagina('Histórico', f"<div class='card'>{''.join([f'<p>• {h}</p>' for h in historico])}</div>")
-
-@app.route('/sugestoes', methods=['GET','POST'])
-def sug_page():
-    if request.method=='POST': sugestoes.append(request.form.get('texto'))
-    return pagina('Sugestões', f"<div class='card'><form method='POST'><input name='texto' placeholder='Tua sugestão...' required><button class='btn'>Enviar Sugestão</button></form></div><div class='card'>{''.join([f'<p>💡 {s}</p>' for s in sugestoes])}</div>")
-
-@app.route('/perfil')
-def perfil_page():
-    return pagina('Perfil', f"<div class='card'><h3>👤 {session.get('nome')}</h3><p>Telefone: {session.get('usuario')}<br>Tipo: {session.get('tipo')}<br>Loja: TONGA'S BBQ - Matola<br>WhatsApp: 870 519 570<br>Chamadas: 856 739 601</p><a href='/logout'><button class='btn'>Sair da Conta</button></a></div>")
-
-@app.route('/logout')
-def logout(): session.clear(); return redirect(url_for('index'))
-
-if __name__=='__main__':
-    app.run(host='0.0.0.0', port=int(os.environ.get('PORT',5000)))
+if __name__=="__main__":
+    import uvicorn; uvicorn.run(app, host="0.0.0.0", port=8000)
