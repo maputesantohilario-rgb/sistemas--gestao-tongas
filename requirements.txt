@@ -10,3 +10,4 @@ openpyxl
 PyMuPDF
 python-docx
 pandas
+itsdangerous
