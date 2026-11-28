@@ -12,3 +12,4 @@ python-docx
 pandas
 itsdangerous
 psycopg[binary]
+jinja2
