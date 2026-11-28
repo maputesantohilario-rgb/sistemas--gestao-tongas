@@ -1,2 +1,12 @@
 fastapi
-uvicorn[standard]
+uvicorn
+sqlalchemy
+python-jose
+bcrypt
+python-dotenv
+python-multipart
+fpdf2
+openpyxl
+PyMuPDF
+python-docx
+pandas
