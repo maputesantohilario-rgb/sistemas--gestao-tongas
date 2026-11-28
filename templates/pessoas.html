@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Pessoas - Tongas</title>
+<style>body{font-family:Arial;background:#111;color:#fff;padding:20px} input,select{padding:8px;margin:5px;width:250px} button{padding:10px;background:#ffcc00;border:none;font-weight:bold} a{color:#ffcc00} .card{background:#222;padding:10px;border-radius:10px;margin:10px 0}</style>
+</head><body>
+<a href="/">⬅ Voltar</a>
+<h1>👥 Pessoas / Clientes</h1>
+<form action="/pessoas/add" method="post">
+<input name="nome" placeholder="Nome" required><br>
+<input name="telefone" placeholder="Telefone"><br>
+<select name="tipo"><option>Cliente</option><option>Funcionário</option><option>Fornecedor</option></select><br>
+<input name="notas" placeholder="Notas"><br>
+<button type="submit">+ Adicionar Pessoa</button>
+</form>
+<hr>
+{% for p in pessoas %}
+<div class="card"><b>{{ p[1] }}</b> | {{ p[2] }} | {{ p[3] }} | {{ p[4] }} <a href="/pessoas/delete/{{ p[0] }}">❌ Apagar</a></div>
+{% else %}<p>Sem pessoas.</p>{% endfor %}
+</body></html>
