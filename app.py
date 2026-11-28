@@ -10,12 +10,21 @@ USUARIOS = {
     '841111111': {'senha': '1234', 'tipo': 'funcionario', 'nome': 'Funcionario'},
     '842222222': {'senha': '1234', 'tipo': 'cliente', 'nome': 'Cliente'},
 }
+
+# ===== PRODUTOS TONGA'S BBQ - PREÇOS FINAIS =====
 produtos = [
-    {'id':1,'nome':'🍔 Burger Tongas','preco':350,'estoque':20},
-    {'id':2,'nome':'🍗 Frango BBQ','preco':450,'estoque':15},
-    {'id':3,'nome':'🍟 Batata Frita','preco':150,'estoque':30},
-    {'id':4,'nome':'🥤 Refrigerante','preco':100,'estoque':50},
-    {'id':5,'nome':'🌭 Cachorro Quente','preco':200,'estoque':25},
+    {'id':1,'nome':'Tosta + Batata','preco':260,'estoque':20,'foto':'foto1.jpg','cat':'Comidas'},
+    {'id':2,'nome':'Mini Burgers (4x)','preco':630,'estoque':15,'foto':'foto2.jpg','cat':'Comidas'},
+    {'id':3,'nome':'Sandes Dupla / X-Tudo','preco':250,'estoque':20,'foto':'foto4.jpg','cat':'Comidas'},
+    {'id':4,'nome':'Burger Torre Gigante','preco':550,'estoque':10,'foto':'foto5.jpg','cat':'Comidas'},
+    {'id':5,'nome':'Burger Sésamo + Batata','preco':250,'estoque':20,'foto':'foto6.jpg','cat':'Comidas'},
+    {'id':6,'nome':'Hot Dog','preco':250,'estoque':25,'foto':'foto7.jpg','cat':'Comidas'},
+    {'id':7,'nome':'Batata Frita','preco':150,'estoque':30,'foto':'foto8.jpg','cat':'Comidas'},
+    {'id':8,'nome':'Coca-Cola Lata','preco':50,'estoque':50,'foto':'foto10.jpg','cat':'Bebidas'},
+    {'id':9,'nome':'Sumo Natural','preco':100,'estoque':30,'foto':'foto11.jpg','cat':'Bebidas'},
+    {'id':10,'nome':'Cappy Mini','preco':60,'estoque':40,'foto':'CAPPY.webp','cat':'Bebidas'},
+    {'id':11,'nome':'Milkshake / Batido','preco':100,'estoque':20,'foto':'batidos-pulso-runner.webp','cat':'Bebidas'},
+    {'id':12,'nome':'Combo Burger + Coca','preco':450,'estoque':15,'foto':'foto13.jpg','cat':'Combos'},
 ]
 vendas = []
 producao = []
@@ -108,7 +117,7 @@ def index():
 @app.route('/dashboard')
 def dashboard():
     if session.get('tipo') == 'cliente':
-        cards = "".join([f"<div class='card'><div style='display:flex;justify-content:space-between;align-items:center'><div><b style='font-size:18px'>{p['nome']}</b><br><b style='color:#E8291C'>{p['preco']} MZN</b> • Est: {p['estoque']}</div><form method='POST' action='/vender'><input type='hidden' name='pid' value='{p['id']}'><input type='hidden' name='qtd' value='1'><button style='background:#E8291C;color:white;border:none;padding:12px 16px;border-radius:12px;font-weight:800'>PEDIR →</button></form></div></div>" for p in produtos])
+        cards = "".join([f"<div class='card'><img src='/static/{p.get('foto','foto1.jpg')}' style='width:100%;height:170px;object-fit:cover;border-radius:12px' onerror=\"this.style.display='none'\"><div style='display:flex;justify-content:space-between;align-items:center;margin-top:8px'><div><b style='font-size:18px'>{p['nome']}</b><br><span style='color:#888;font-size:12px'>{p.get('cat','')}</span><br><b style='color:#E8291C'>{p['preco']} MZN</b> • Est: {p['estoque']}</div><form method='POST' action='/vender'><input type='hidden' name='pid' value='{p['id']}'><input type='hidden' name='qtd' value='1'><button style='background:#E8291C;color:white;border:none;padding:12px 16px;border-radius:12px;font-weight:800'>PEDIR →</button></form></div></div>" for p in produtos])
         return pagina('Dashboard', f"<h3>😋 Olá {session.get('nome')}! O que vais comer hoje?</h3>{cards}<div class='card'><p>📱 WhatsApp: <a href='https://wa.me/258870519570'>870 519 570</a><br>📞 Chamadas: <a href='tel:+258856739601'>856 739 601</a></p></div>")
     total=sum(v['total'] for v in vendas); saldo=sum(c['valor'] if c['tipo']=='entrada' else -c['valor'] for c in caixa)
     conteudo=f"""<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div class="card"><div>💰 Vendas Hoje</div><b style="font-size:22px">{total} MZN</b></div><div class="card"><div>📦 Produtos</div><b style="font-size:22px">{len(produtos)}</b></div><div class="card"><div>🧾 Nº Vendas</div><b style="font-size:22px">{len(vendas)}</b></div><div class="card"><div>💵 Caixa</div><b style="font-size:22px">{saldo} MZN</b></div></div>
@@ -149,8 +158,8 @@ def meus_pedidos():
 
 @app.route('/produtos', methods=['GET','POST'])
 def produtos_page():
-    if request.method=='POST': produtos.append({'id':len(produtos)+1,'nome':request.form.get('nome'),'preco':int(request.form.get('preco')),'estoque':int(request.form.get('estoque'))})
-    linhas="".join([f"<tr><td>{p['nome']}</td><td>{p['preco']} MZN</td><td>{p['estoque']}</td></tr>" for p in produtos])
+    if request.method=='POST': produtos.append({'id':len(produtos)+1,'nome':request.form.get('nome'),'preco':int(request.form.get('preco')),'estoque':int(request.form.get('estoque')),'foto':'foto1.jpg','cat':''})
+    linhas="".join([f"<tr><td><img src='/static/{p.get('foto','foto1.jpg')}' style='width:50px;height:50px;object-fit:cover;border-radius:8px' onerror=\"this.style.display='none'\"> {p['nome']}</td><td>{p['preco']} MZN</td><td>{p['estoque']}</td></tr>" for p in produtos])
     return pagina('Produtos', f"<div class='card'><h3>Adicionar Produto</h3><form method='POST'><input name='nome' placeholder='🍔 Nome' required><input name='preco' type='number' placeholder='Preço' required><input name='estoque' type='number' placeholder='Estoque' required><button class='btn'>Adicionar</button></form></div><div class='card'><table><tr><th>Produto</th><th>Preço</th><th>Est.</th></tr>{linhas}</table></div>")
 
 @app.route('/vendas', methods=['GET','POST'])
