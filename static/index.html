@@ -2,157 +2,156 @@
 <html lang="pt">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TONGA'S BBQ</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TONGAS BBQ - Lanchonete</title>
 <link rel="stylesheet" href="/static/style.css">
 </head>
-<body>
+<body data-tema="claro">
 
-<header class="top">
-<h1>🔥 TONGA'S BBQ</h1>
-<p>Matola | Burgers • Tostas • Pizzas • Wraps • Bebidas</p>
-<nav>
-<a href="/">🛒 Cliente</a>
-<a href="/trabalhador">👨‍🍳 Trabalhador</a>
-<a href="/admin">👑 Dono</a>
-{% if nome or admin %}<a href="/logout">Sair</a>{% endif %}
-</nav>
-</header>
+<!-- LOGIN -->
+<div id="loginPage">
+  <div style="text-align:center;padding:20px">
+    <img src="/static/imagem/logo.jpg" onerror="this.src='/static/imagem/hamburguer.jpg'" style="width:120px;height:120px;border-radius:50%;object-fit:cover">
+    <h1>🔥 TONGAS BBQ</h1>
+    <p id="dataHoje"></p>
+    <div class="tabs2">
+      <button class="on" onclick="modo('login',this)">ENTRAR</button>
+      <button onclick="modo('criar',this)">CRIAR CONTA</button>
+      <button onclick="trocarTema()" id="btnTema">🌙 Escuro</button>
+    </div>
 
-<main>
+    <div id="boxLogin">
+      <input id="loginTel" placeholder="Telefone ex: 840000000" inputmode="numeric">
+      <div style="display:flex;gap:8px">
+        <input id="loginSenha" type="password" placeholder="Senha" style="flex:1">
+        <button class="btn" onclick="verSenha('loginSenha')">👁️</button>
+      </div>
+      <button class="btn btn-green" onclick="login()" style="width:100%;margin-top:10px">ENTRAR</button>
+      <p id="authMsg" style="color:red"></p>
+      <p style="font-size:13px">Admin teste: 840000000 / Tongas12345</p>
+    </div>
 
-<!-- ================= CLIENTE ================= -->
-{% if pagina == 'cliente' %}
-<div class="filtros">
-<button onclick="filtrar('Todos')">Todos</button>
-<button onclick="filtrar('Burgers')">Burgers</button>
-<button onclick="filtrar('Tostas')">Tostas</button>
-<button onclick="filtrar('Wraps')">Wraps</button>
-<button onclick="filtrar('Pizzas')">Pizzas</button>
-<button onclick="filtrar('Bebidas')">Bebidas</button>
+    <div id="boxCriar" class="hidden">
+      <input id="rNome" placeholder="Nome completo">
+      <input id="rTel" placeholder="Telefone" inputmode="numeric">
+      <input id="rIdade" type="number" placeholder="Idade" value="18">
+      <input id="rEmail" placeholder="Email (opcional)">
+      <input id="rBairro" placeholder="Bairro ex: Matola">
+      <input id="rEndereco" placeholder="Endereço">
+      <select id="rTipo"><option>Cliente</option><option>Funcionário</option></select>
+      <input id="rSenha" type="password" placeholder="Senha 4+ caracteres">
+      <button class="btn btn-green" onclick="registar()" style="width:100%;margin-top:10px">CRIAR CONTA</button>
+      <p id="authMsg2" style="color:red"></p>
+    </div>
+  </div>
 </div>
 
-<div class="grid">
-{% for p in produtos %}
-<div class="card" data-cat="{{ p.categoria }}">
-<img src="/static/{{ p.foto }}" onerror="this.src='https://via.placeholder.com/300x200?text={{ p.nome }}'">
-<h3>{{ p.nome }}</h3>
-<p>{{ p.descricao }}</p>
-<p class="preco">{{ p.preco }} MT</p>
-<button onclick="add('{{ p.nome }}', {{ p.preco }})">+ Adicionar</button>
-</div>
-{% endfor %}
+<!-- BOAS VINDAS -->
+<div id="welcome" class="hidden" style="text-align:center;padding:30px">
+  <img id="welcomeFoto" src="/static/imagem/logo.jpg" style="width:130px;height:130px;border-radius:50%;object-fit:cover">
+  <h2 id="welcomeNome">Bem-vindo!</h2>
+  <p id="welcomeTexto"></p>
+  <button class="btn btn-green" onclick="entrarSistema()">ENTRAR NO SISTEMA ➡️</button>
 </div>
 
-<div class="carrinho">
-<h2>🛒 Carrinho</h2>
-<div id="itens">Vazio</div>
-<h3>Total: <span id="total">0</span> MT</h3>
-<button class="btn-green" onclick="finalizar()">Finalizar Pedido</button>
-</div>
-{% endif %}
+<!-- APP -->
+<div id="app" class="hidden">
+  <header style="display:flex;gap:10px;align-items:center;padding:12px">
+    <button class="btn" onclick="toggleMenu()">☰</button>
+    <img id="meuAvatar" src="/static/imagem/logo.jpg" style="width:40px;height:40px;border-radius:50%;object-fit:cover">
+    <div><b id="saudacao">Olá</b><br><small id="infoUser"></small> <small id="infoPontos"></small></div>
+    <button class="btn btn-red" onclick="sair()" style="margin-left:auto">Sair</button>
+  </header>
 
-<!-- ================= LOGIN ================= -->
-{% if pagina == 'login' %}
-<div class="login-box">
-<h2>{{ titulo }}</h2>
-<form method="POST" action="{{ action }}">
-<input name="user" placeholder="Utilizador" required>
-<input name="pass" type="password" placeholder="Senha" required>
-<button class="btn-green" style="width:100%;margin-top:10px">Entrar</button>
-</form>
-<p style="font-size:13px;color:#aaa;margin-top:12px">
-Trabalhador: felix / 1234<br>
-Dono: admin / tonga123
-</p>
-</div>
-{% endif %}
+  <div id="sidebar" class="sidebar">
+    <img id="sideFoto" src="/static/imagem/logo.jpg" style="width:70px;height:70px;border-radius:50%">
+    <div id="menuAdmin">
+      <button data-sec="dashSec" onclick="mostrarSec('dashSec',this)">📊 Dashboard</button>
+      <button data-sec="produtosSec" onclick="mostrarSec('produtosSec',this)">🍔 Produtos</button>
+      <button data-sec="vendasSec" onclick="mostrarSec('vendasSec',this)">🛒 Vendas</button>
+      <button data-sec="producaoSec" onclick="mostrarSec('producaoSec',this)">🏭 Produção</button>
+      <button data-sec="caixaSec" onclick="mostrarSec('caixaSec',this)">💰 Caixa / Despesas</button>
+      <button data-sec="fornecedorSec" onclick="mostrarSec('fornecedorSec',this)">🚚 Fornecedores</button>
+      <button data-sec="encomendasSec" onclick="mostrarSec('encomendasSec',this)">📦 Encomendas</button>
+      <button data-sec="dividasSec" onclick="mostrarSec('dividasSec',this)">⚠️ Dívidas</button>
+      <button data-sec="pessoasSec" onclick="mostrarSec('pessoasSec',this)">👥 Pessoas</button>
+      <button data-sec="adminSec" onclick="mostrarSec('adminSec',this);carregarPainelAdmin()">⚙️ Painel Admin</button>
+      <button data-sec="historicoSec" onclick="mostrarSec('historicoSec',this)">📜 Histórico</button>
+      <button data-sec="sugestaoSec" onclick="mostrarSec('sugestaoSec',this)">💡 Sugestões</button>
+      <button data-sec="perfilSec" onclick="mostrarSec('perfilSec',this)">👤 Perfil</button>
+    </div>
+    <div id="menuFunc">
+      <button data-sec="vendasSec" onclick="mostrarSec('vendasSec',this)">🛒 Vendas</button>
+      <button data-sec="produtosSec" onclick="mostrarSec('produtosSec',this)">🍔 Produtos</button>
+      <button data-sec="producaoSec" onclick="mostrarSec('producaoSec',this)">🏭 Produção</button>
+      <button data-sec="caixaSec" onclick="mostrarSec('caixaSec',this)">💰 Caixa</button>
+      <button data-sec="fornecedorSec" onclick="mostrarSec('fornecedorSec',this)">🚚 Fornecedores</button>
+      <button data-sec="encomendasSec" onclick="mostrarSec('encomendasSec',this)">📦 Encomendas</button>
+      <button data-sec="historicoSec" onclick="mostrarSec('historicoSec',this)">📜 Histórico</button>
+      <button data-sec="sugestaoSec" onclick="mostrarSec('sugestaoSec',this)">💡 Sugestões</button>
+      <button data-sec="perfilSec" onclick="mostrarSec('perfilSec',this)">👤 Perfil</button>
+    </div>
+    <div id="menuCliente">
+      <button data-sec="produtosSec" onclick="mostrarSec('produtosSec',this)">🍔 Produtos</button>
+      <button data-sec="fazerEncSec" onclick="mostrarSec('fazerEncSec',this)">📦 Fazer Encomenda</button>
+      <button data-sec="minhasEncSec" onclick="mostrarSec('minhasEncSec',this)">📋 Minhas Encomendas</button>
+      <button data-sec="historicoSec" onclick="mostrarSec('historicoSec',this)">📜 Histórico</button>
+      <button data-sec="sugestaoSec" onclick="mostrarSec('sugestaoSec',this)">💡 Sugestões</button>
+      <button data-sec="perfilSec" onclick="mostrarSec('perfilSec',this)">👤 Perfil</button>
+    </div>
+  </div>
 
-<!-- ================= TRABALHADOR ================= -->
-{% if pagina == 'trabalhador' %}
-<h2>👨‍🍳 Olá {{ nome }}</h2>
-<p>Total vendido: <b>{{ total }} MT</b></p>
+  <main style="padding:12px">
+    <div id="dashSec"><h2>Dashboard</h2><p>Vendas Semana: <b id="tVendas"></b> | Lucro: <b id="tLucro"></b> | Clientes: <b id="tClientes"></b> | Dívidas: <b id="tDividas"></b></p><div id="grafico" style="display:flex;gap:8px;align-items:end;height:110px"></div><div id="graficoLabels" style="display:flex;gap:8px"></div><div id="maisVendidos"></div></div>
 
-<h3>Vender Rápido - Clica para vender</h3>
-<div class="grid">
-{% for p in produtos %}
-<div class="card" data-cat="{{ p.categoria }}">
-<img src="/static/{{ p.foto }}" onerror="this.style.display='none'">
-<h3>{{ p.nome }}</h3>
-<p class="preco">{{ p.preco }} MT</p>
-<button onclick="vender('{{ p.nome }}', {{ p.preco }})">Vender</button>
-</div>
-{% endfor %}
-</div>
+    <div id="produtosSec" class="hidden">
+      <h2>Produtos</h2>
+      <input id="pesquisaProd" placeholder="Pesquisar..." oninput="carregarDados()">
+      <div id="gridProd" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px"></div>
+      <div id="adminProdForm" style="margin-top:20px;border-top:1px solid #ddd;padding-top:10px">
+        <h3>Adicionar / Editar Produto</h3>
+        <input id="pNome" placeholder="Nome"><input id="pCat" placeholder="Categoria" value="Lanches">
+        <input id="pPreco" type="number" placeholder="Preço MT"><input id="pCusto" type="number" placeholder="Custo MT">
+        <input id="pStock" type="number" placeholder="Stock"><input id="pDesc" placeholder="Descrição">
+        <input type="file" accept="image/*" onchange="lerFoto(event)">
+        <button id="btnSalvarProd" class="btn btn-green" onclick="salvarProd()">Adicionar Produto</button>
+      </div>
+    </div>
 
-<div class="box">
-<h2>🧾 Últimas 20 Vendas</h2>
-<table><tr><th>Produto</th><th>Preço</th><th>Quem</th><th>Data</th></tr>
-{% for v in vendas %}
-<tr><td>{{ v.produto }}</td><td>{{ v.preco }} MT</td><td>{{ v.quem }}</td><td>{{ v.data }}</td></tr>
-{% endfor %}
-</table>
-</div>
-{% endif %}
+    <div id="vendasSec" class="hidden"><h2>Nova Venda</h2><select id="vProd"></select><input id="vQtd" type="number" value="1"><input id="vCliente" placeholder="Nome cliente"><input id="vTel" placeholder="Tel cliente"><select id="vPag"><option>M-Pesa</option><option>Dinheiro</option><option>Fiado / Dívida</option><option>e-Mola</option></select><input id="vDataPag" type="date"><button class="btn btn-green" onclick="addVenda()">VENDER</button></div>
 
-<!-- ================= ADMIN / DONO ================= -->
-{% if pagina == 'admin' %}
-<div class="stats">
-<div class="stat"><h2>{{ total }} MT</h2><p>Total Vendido</p></div>
-<div class="stat"><h2>{{ qtd }}</h2><p>Vendas</p></div>
-<div class="stat"><h2>{{ produtos|length }}</h2><p>Produtos</p></div>
-<div class="stat"><h2>{{ trabalhadores|length }}</h2><p>Trabalhadores</p></div>
-</div>
+    <div id="producaoSec" class="hidden"><h2>Produção</h2><select id="prodProd"></select><input id="prodQtd" type="number" value="1"><input id="prodObs" placeholder="Obs"><button class="btn" onclick="addProducao()">Registar Produção</button></div>
 
-<div class="box">
-<h2>➕ Novo Produto</h2>
-<form method="POST" action="/admin/add_produto" class="form-row">
-<input name="nome" placeholder="Nome ex: Burger Duplo" required>
-<input name="categoria" placeholder="Categoria: Burgers, Tostas, Wraps, Pizzas, Bebidas" required>
-<input name="preco" type="number" placeholder="Preço MT" required>
-<input name="descricao" placeholder="Descrição">
-<input name="foto" placeholder="foto1.jpg" required>
-<button>Adicionar Produto</button>
-</form>
-</div>
+    <div id="caixaSec" class="hidden"><h2>Despesa</h2><input id="sDesc" placeholder="Descrição"><input id="sValor" type="number" placeholder="Valor MT"><input id="sCat" placeholder="Categoria" value="Geral"><button class="btn" onclick="addDespesa()">Registar Despesa</button></div>
 
-<div class="box">
-<h2>📦 Produtos</h2>
-<table><tr><th>Nome</th><th>Categoria</th><th>Preço</th><th>Foto</th><th></th></tr>
-{% for p in produtos %}
-<tr><td>{{ p.nome }}</td><td>{{ p.categoria }}</td><td>{{ p.preco }} MT</td><td>{{ p.foto }}</td><td><a href="/admin/del_produto/{{ p.id }}">❌ Apagar</a></td></tr>
-{% endfor %}
-</table>
-</div>
+    <div id="fornecedorSec" class="hidden"><h2>Fornecedores</h2><div id="listaForn"></div>
+      <div id="adminFornForm"><h3>Novo Fornecedor</h3><input id="fNome" placeholder="Nome"><input id="fTel" placeholder="Telefone"><input id="fProd" placeholder="Produto"><input id="fPreco" type="number" placeholder="Preço"><input id="fLocal" placeholder="Localização"><button class="btn" onclick="addForn()">Adicionar</button></div>
+      <h3>Nova Compra</h3><select id="cForn"></select><input id="cProd" placeholder="Produto"><input id="cQtd" type="number" value="1"><input id="cPreco" type="number" placeholder="Preço unitário"><select id="cPag"><option>Dinheiro</option><option>M-Pesa</option></select><button class="btn" onclick="addCompra()">Registar Compra</button>
+    </div>
 
-<div class="box">
-<h2>👨‍🍳 Novo Trabalhador</h2>
-<form method="POST" action="/admin/add_trab" class="form-row">
-<input name="nome" placeholder="Nome ex: Felix" required>
-<input name="user" placeholder="Utilizador ex: felix" required>
-<input name="senha" placeholder="Senha ex: 1234" required>
-<button>Adicionar Trabalhador</button>
-</form>
-<table><tr><th>Nome</th><th>User</th><th></th></tr>
-{% for t in trabalhadores %}
-<tr><td>{{ t.nome }}</td><td>{{ t.user }}</td><td><a href="/admin/del_trab/{{ t.id }}">❌ Apagar</a></td></tr>
-{% endfor %}
-</table>
+    <div id="fazerEncSec" class="hidden"><h2>Fazer Encomenda</h2><select id="eTipo"></select><input id="ePersonalizar" placeholder="Personalização ex: sem cebola"><input id="eData" type="date"><input id="eHora" type="time"><select id="eModo"><option>Levantamento</option><option>Entrega</option></select><select id="eSinal"><option>Ainda não paguei</option><option>Paguei sinal M-Pesa</option><option>Paguei tudo</option></select><input id="eObs" placeholder="Obs"><button class="btn btn-green" onclick="addEnc()">ENCOMENDAR</button></div>
+
+    <div id="minhasEncSec" class="hidden"><h2>Minhas Encomendas</h2><div id="listaMinhasEnc"></div></div>
+    <div id="encomendasSec" class="hidden"><h2>Todas Encomendas</h2><div id="listaEnc"></div></div>
+    <div id="dividasSec" class="hidden"><h2>Dívidas</h2><div id="listaDividas"></div><h3>Compras</h3><div id="listaCompras"></div></div>
+    <div id="pessoasSec" class="hidden"><h2>Pessoas</h2><div id="listaPessoas"></div></div>
+    <div id="adminSec" class="hidden"><h2>Painel Admin</h2><div id="adminResumo"></div><div id="adminVendas"></div><div id="adminCompras"></div><div id="adminFluxo"></div><button class="btn" onclick="backup()">⬇️ Backup</button> <button class="btn" onclick="exportExcel()">📊 Excel</button></div>
+    <div id="historicoSec" class="hidden"><h2>Histórico</h2><div id="listaHistorico"></div></div>
+    <div id="sugestaoSec" class="hidden"><h2>Sugestões</h2><select id="sugTipo"><option>Sugestão</option><option>Reclamação</option><option>Elogio</option></select><input id="sugTexto" placeholder="Escreve aqui..."><button class="btn" onclick="addSugestao()">Enviar</button><div id="listaSugestoes"></div></div>
+    <div id="perfilSec" class="hidden"><h2>Perfil</h2><button class="btn" onclick="abrirPerfil()">Editar Perfil</button><br><br><input id="senhaAntiga" type="password" placeholder="Senha antiga"><input id="senhaNova" type="password" placeholder="Senha nova"><button class="btn" onclick="mudarSenha()">Trocar Senha</button></div>
+  </main>
 </div>
 
-<div class="box">
-<h2>🧾 Últimas 50 Vendas</h2>
-<table><tr><th>Produto</th><th>Preço</th><th>Quem</th><th>Cliente</th><th>Data</th></tr>
-{% for v in vendas %}
-<tr><td>{{ v.produto }}</td><td>{{ v.preco }} MT</td><td>{{ v.quem }}</td><td>{{ v.cliente }}</td><td>{{ v.data }}</td></tr>
-{% endfor %}
-</table>
-<br>
-<a href="/admin/limpar" onclick="return confirm('Limpar todas as vendas?')"><button class="btn-red">🗑 Limpar Vendas</button></a>
+<div id="modalPerfil" class="hidden" style="position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:999">
+  <div style="background:#fff;padding:20px;border-radius:12px;width:90%;max-width:400px">
+    <h3>Editar Perfil</h3>
+    <img id="perfilFotoPrev" src="/static/imagem/logo.jpg" style="width:80px;height:80px;border-radius:50%">
+    <input type="file" accept="image/*" onchange="lerFotoPerfil(event)">
+    <input id="perfilNome" placeholder="Nome"><input id="perfilBairro" placeholder="Bairro"><input id="perfilEndereco" placeholder="Endereço"><input id="perfilEmail" placeholder="Email">
+    <button class="btn btn-green" onclick="salvarPerfil()">Salvar</button> <button class="btn" onclick="fecharPerfil()">Fechar</button>
+  </div>
 </div>
-{% endif %}
 
-</main>
-<script src="/static/script.js"></script>
+<script src="/static/app.js"></script>
 </body>
 </html>
