@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Tongas BBQ</title>
+<style>body{font-family:Arial;background:#111;color:#fff;padding:20px} a{color:#ffcc00} .card{background:#222;padding:15px;border-radius:10px;margin:10px 0}</style>
+</head><body>
+<h1>🔥 Tongas BBQ - Sistema de Gestão</h1>
+<a href="/pessoas">👥 Ir para Pessoas / Clientes</a>
+<h2>Últimas Pessoas Registadas</h2>
+{% for p in pessoas %}
+<div class="card">{{ p[1] }} - {{ p[2] }} - {{ p[3] }}</div>
+{% else %}
+<p>Nenhuma pessoa ainda.</p>
+{% endfor %}
+</body></html>
