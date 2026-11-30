@@ -1,7 +1,7 @@
 from fastapi import FastAPI, Request, Header
 from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
-import sqlite3, os, hashlib, secrets, json, csv, io
+import sqlite3, os, hashlib, csv, io
 from datetime import datetime, timedelta
 
 app = FastAPI()
@@ -55,13 +55,9 @@ def log(quem,acao,detalhe):
 
 @app.get("/", response_class=HTMLResponse)
 async def home():
-    p=os.path.join(BASE_DIR,"templates","index.html")
-    if os.path.exists(p): return FileResponse(p)
+    for p in [os.path.join(BASE_DIR,"templates","index.html"), os.path.join(BASE_DIR,"index.html"), os.path.join(BASE_DIR,"static","index.html")]:
+        if os.path.exists(p): return FileResponse(p)
     return HTMLResponse("<h1>Tongas - falta templates/index.html</h1>")
-
-def me_or_401(auth):
-    u=get_user_from_token(auth)
-    return u
 
 @app.post("/api/login")
 async def login(req: Request):
@@ -82,20 +78,20 @@ async def register(req: Request):
 
 @app.get("/api/me")
 async def me(authorization: str = Header("")):
-    u=me_or_401(authorization)
+    u=get_user_from_token(authorization)
     if not u: return JSONResponse({"detail":"Não autorizado"},status_code=401)
     u.pop("password",None); return u
 
 @app.put("/api/me")
 async def me_put(req: Request, authorization: str = Header("")):
-    u=me_or_401(authorization)
+    u=get_user_from_token(authorization)
     if not u: return JSONResponse({"detail":"Não autorizado"},status_code=401)
     d=await req.json(); c=conn_db()
     c.execute("UPDATE users SET nome=?, bairro=?, endereco=?, email=?, foto=COALESCE(NULLIF(?,''),foto) WHERE id=?",(d.get("nome",u["nome"]),d.get("bairro",u["bairro"]),d.get("endereco",u["endereco"]),d.get("email",u["email"]),d.get("foto",""),u["id"])); c.commit(); c.close(); return {"ok":True}
 
 @app.post("/api/me/senha")
 async def me_senha(req: Request, authorization: str = Header("")):
-    u=me_or_401(authorization)
+    u=get_user_from_token(authorization)
     if not u: return JSONResponse({"detail":"Não autorizado"},status_code=401)
     d=await req.json()
     if hash_pw(d.get("antiga"))!=u["password"]: return JSONResponse({"detail":"Senha antiga errada"},status_code=400)
@@ -107,25 +103,25 @@ async def get_prods(authorization: str = Header("")):
 
 @app.post("/api/products")
 async def add_prod(req: Request, authorization: str = Header("")):
-    u=me_or_401(authorization)
+    u=get_user_from_token(authorization)
     if not u or not u["is_admin"]: return JSONResponse({"detail":"Só Admin"},status_code=403)
     d=await req.json(); c=conn_db(); c.execute("INSERT INTO products (nome,categoria,preco,custo,stock,stock_minimo,foto,descricao) VALUES (?,?,?,?,?,?,?,?)",(d.get("nome"),d.get("categoria"),float(d.get("preco") or 0),float(d.get("custo") or 0),int(d.get("stock") or 0),5,d.get("foto",""),d.get("descricao",""))); c.commit(); c.close(); log(u["nome"],"Adicionou produto",d.get("nome","")); return {"ok":True}
 
 @app.put("/api/products/{pid}")
 async def upd_prod(pid:int, req: Request, authorization: str = Header("")):
-    u=me_or_401(authorization)
+    u=get_user_from_token(authorization)
     if not u or not u["is_admin"]: return JSONResponse({"detail":"Só Admin"},status_code=403)
     d=await req.json(); c=conn_db(); c.execute("UPDATE products SET nome=?,categoria=?,preco=?,custo=?,stock=?,foto=COALESCE(NULLIF(?,''),foto),descricao=? WHERE id=?",(d.get("nome"),d.get("categoria"),float(d.get("preco") or 0),float(d.get("custo") or 0),int(d.get("stock") or 0),d.get("foto",""),d.get("descricao",""),pid)); c.commit(); c.close(); return {"ok":True}
 
 @app.delete("/api/products/{pid}")
 async def del_prod(pid:int, authorization: str = Header("")):
-    u=me_or_401(authorization)
+    u=get_user_from_token(authorization)
     if not u or not u["is_admin"]: return JSONResponse({"detail":"Só Admin"},status_code=403)
     c=conn_db(); c.execute("DELETE FROM products WHERE id=?",(pid,)); c.commit(); c.close(); return {"ok":True}
 
 @app.get("/api/dashboard")
 async def dash(authorization: str = Header("")):
-    u=me_or_401(authorization)
+    u=get_user_from_token(authorization)
     if not u: return JSONResponse({"detail":"Não autorizado"},status_code=401)
     c=conn_db(); vendas=c.execute("SELECT COALESCE(SUM(total),0) FROM vendas").fetchone()[0]; lucro=vendas - c.execute("SELECT COALESCE(SUM(total),0) FROM compras").fetchone()[0] - c.execute("SELECT COALESCE(SUM(valor),0) FROM despesas").fetchone()[0]; clientes=c.execute("SELECT COUNT(*) FROM users WHERE tipo='Cliente'").fetchone()[0]; dividas=c.execute("SELECT COALESCE(SUM(total),0) FROM vendas WHERE estado='Dívida'").fetchone()[0]; mv=[dict(x) for x in c.execute("SELECT produto, SUM(qtd) as qtd FROM vendas GROUP BY produto ORDER BY qtd DESC LIMIT 5")]; c.close()
     graf=[{"label":(datetime.now()-timedelta(days=6-i)).strftime("%a"),"vendas":0} for i in range(7)]
@@ -133,26 +129,25 @@ async def dash(authorization: str = Header("")):
 
 @app.post("/api/vendas")
 async def venda(req: Request, authorization: str = Header("")):
-    u=me_or_401(authorization)
+    u=get_user_from_token(authorization)
     if not u: return JSONResponse({"detail":"Não autorizado"},status_code=401)
     d=await req.json(); c=conn_db(); p=c.execute("SELECT * FROM products WHERE id=?",(int(d.get("produto_id")),)).fetchone()
     if not p: c.close(); return JSONResponse({"detail":"Produto não encontrado"},status_code=404)
     qtd=int(d.get("qtd") or 1); total=p["preco"]*qtd; estado="Dívida" if d.get("pagamento")=="Dívida" else "Pago"
     c.execute("INSERT INTO vendas (produto,produto_id,qtd,total,cliente,cliente_tel,pagamento,data_pagamento,data,estado,quem) VALUES (?,?,?,?,?,?,?,?,?,?,?)",(p["nome"],p["id"],qtd,total,d.get("cliente","Cliente Balcão"),d.get("cliente_tel",""),d.get("pagamento","Dinheiro"),d.get("data_pagamento",""),datetime.now().strftime("%d/%m %H:%M"),estado,u["nome"]))
-    c.execute("UPDATE products SET stock=stock-? WHERE id=?",(qtd,p["id"])); cur=c.execute("INSERT INTO vendas (produto,produto_id,qtd,total,cliente,cliente_tel,pagamento,data_pagamento,data,estado,quem) VALUES (?,?,?,?,?,?,?,?,?,?,?)",(p["nome"],p["id"],qtd,total,d.get("cliente",""),d.get("cliente_tel",""),d.get("pagamento",""),"",datetime.now().strftime("%d/%m"),estado,u["nome"])) if False else None
-    # id da venda para pagar dívida
+    c.execute("UPDATE products SET stock=stock-? WHERE id=?",(qtd,p["id"]))
     vid=c.execute("SELECT MAX(id) FROM vendas").fetchone()[0]; c.commit(); c.close(); log(u["nome"],"Venda",f"{p['nome']} x{qtd} = {total} MT")
     return {"total":total,"whatsapp_link":f"https://wa.me/258{d.get('cliente_tel','')}?text=Obrigado pela compra! Total {total} MT","id":vid}
 
 @app.post("/api/vendas/{vid}/pagar")
 async def pagar(vid:int, authorization: str = Header("")):
-    u=me_or_401(authorization)
+    u=get_user_from_token(authorization)
     if not u or not u["is_admin"]: return JSONResponse({"detail":"Só Admin"},status_code=403)
     c=conn_db(); c.execute("UPDATE vendas SET estado='Pago' WHERE id=?",(vid,)); c.commit(); c.close(); return {"ok":True}
 
 @app.get("/api/encomendas")
 async def get_enc(authorization: str = Header("")):
-    u=me_or_401(authorization)
+    u=get_user_from_token(authorization)
     if not u: return JSONResponse({"detail":"Não autorizado"},status_code=401)
     c=conn_db()
     if u["tipo"]=="Cliente": r=[dict(x) for x in c.execute("SELECT * FROM encomendas WHERE telefone=? ORDER BY id DESC",(u["telefone"],))]
@@ -161,85 +156,85 @@ async def get_enc(authorization: str = Header("")):
 
 @app.post("/api/encomendas")
 async def add_enc(req: Request, authorization: str = Header("")):
-    u=me_or_401(authorization)
+    u=get_user_from_token(authorization)
     if not u: return JSONResponse({"detail":"Não autorizado"},status_code=401)
-    d=await req.json(); c=conn_db(); c.execute("INSERT INTO encomendas (cliente,telefone,tipo,personalizacao,data_entrega,hora_entrega,modo,sinal,obs,estado,preco,whatsapp_link,data) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",(d.get("cliente",u["nome"]),u["telefone"],d.get("tipo"),d.get("personalizacao",""),d.get("data_entrega"),d.get("hora_entrega"),d.get("modo"),d.get("sinal"),d.get("obs",""),"Pendente",150,f"https://wa.me/258{u['telefone']}?text=Nova encomenda {d.get('tipo')}","" ,datetime.now().strftime("%d/%m"))); c.commit(); c.close(); return {"msg":"Encomenda recebida!"}
+    d=await req.json(); c=conn_db(); c.execute("INSERT INTO encomendas (cliente,telefone,tipo,personalizacao,data_entrega,hora_entrega,modo,sinal,obs,estado,preco,whatsapp_link,data) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",(d.get("cliente",u["nome"]),u["telefone"],d.get("tipo"),d.get("personalizacao",""),d.get("data_entrega"),d.get("hora_entrega"),d.get("modo"),d.get("sinal"),d.get("obs",""),"Pendente",150,f"https://wa.me/258{u['telefone']}?text=Nova encomenda {d.get('tipo')}",datetime.now().strftime("%d/%m"))); c.commit(); c.close(); return {"msg":"Encomenda recebida!"}
 
 @app.post("/api/encomendas/{eid}/estado")
 async def enc_estado(eid:int, req: Request, estado: str = "", authorization: str = Header("")):
-    u=me_or_401(authorization)
+    u=get_user_from_token(authorization)
     if not u: return JSONResponse({"detail":"Não autorizado"},status_code=401)
     c=conn_db(); c.execute("UPDATE encomendas SET estado=? WHERE id=?",(estado,eid)); c.commit(); c.close(); return {"ok":True}
 
 @app.post("/api/encomendas/{eid}/cancelar")
 async def enc_cancel(eid:int, authorization: str = Header("")):
-    u=me_or_401(authorization)
+    u=get_user_from_token(authorization)
     if not u: return JSONResponse({"detail":"Não autorizado"},status_code=401)
     c=conn_db(); c.execute("UPDATE encomendas SET estado='Cancelada' WHERE id=?",(eid,)); c.commit(); c.close(); return {"ok":True}
 
 @app.get("/api/meu-historico")
 async def hist(authorization: str = Header("")):
-    u=me_or_401(authorization)
+    u=get_user_from_token(authorization)
     if not u: return JSONResponse({"detail":"Não autorizado"},status_code=401)
     c=conn_db(); r=[dict(x) for x in c.execute("SELECT data, produto, qtd, total, pagamento, estado FROM vendas WHERE cliente_tel=? ORDER BY id DESC",(u["telefone"],))]; c.close(); return r
 
 @app.get("/api/pessoas")
 async def pessoas(authorization: str = Header("")):
-    u=me_or_401(authorization)
+    u=get_user_from_token(authorization)
     if not u or not u["is_admin"]: return JSONResponse({"detail":"Só Admin"},status_code=403)
     c=conn_db(); r=[dict(x) for x in c.execute("SELECT id,nome,telefone,tipo,pontos,active FROM users ORDER BY id")]; c.close(); return r
 
 @app.post("/api/pessoas/{pid}/demitir")
 async def demitir(pid:int, authorization: str = Header("")):
-    u=me_or_401(authorization)
+    u=get_user_from_token(authorization)
     if not u or not u["is_admin"]: return JSONResponse({"detail":"Só Admin"},status_code=403)
     c=conn_db(); c.execute("UPDATE users SET active=0 WHERE id=?",(pid,)); c.commit(); c.close(); return {"ok":True}
 
 @app.post("/api/pessoas/{pid}/reativar")
 async def reativar(pid:int, authorization: str = Header("")):
-    u=me_or_401(authorization)
+    u=get_user_from_token(authorization)
     if not u or not u["is_admin"]: return JSONResponse({"detail":"Só Admin"},status_code=403)
     c=conn_db(); c.execute("UPDATE users SET active=1 WHERE id=?",(pid,)); c.commit(); c.close(); return {"ok":True}
 
 @app.get("/api/financeiro")
 async def fin(authorization: str = Header("")):
-    u=me_or_401(authorization)
+    u=get_user_from_token(authorization)
     if not u or not u["is_admin"]: return JSONResponse({"detail":"Só Admin"},status_code=403)
     c=conn_db(); div=[dict(x) for x in c.execute("SELECT id,cliente,produto,total FROM vendas WHERE estado='Dívida'")]; comp=[dict(x) for x in c.execute("SELECT fornecedor,produto,qtd,total FROM compras ORDER BY id DESC LIMIT 20")]; c.close(); return {"dividas":div,"compras":comp}
 
 @app.get("/api/sugestoes")
 async def get_sug(authorization: str = Header("")):
-    u=me_or_401(authorization)
+    u=get_user_from_token(authorization)
     if not u: return JSONResponse({"detail":"Não autorizado"},status_code=401)
     c=conn_db(); r=[dict(x) for x in c.execute("SELECT * FROM sugestoes ORDER BY id DESC")]; c.close(); return r
 
 @app.post("/api/sugestoes")
 async def add_sug(req: Request, authorization: str = Header("")):
-    u=me_or_401(authorization)
+    u=get_user_from_token(authorization)
     if not u: return JSONResponse({"detail":"Não autorizado"},status_code=401)
     d=await req.json(); c=conn_db(); c.execute("INSERT INTO sugestoes (cliente,tipo,texto,data) VALUES (?,?,?,?)",(u["nome"],d.get("tipo"),d.get("texto"),datetime.now().strftime("%d/%m"))); c.commit(); c.close(); return {"ok":True}
 
 @app.get("/api/fornecedores")
 async def get_forn(authorization: str = Header("")):
-    u=me_or_401(authorization)
+    u=get_user_from_token(authorization)
     if not u: return JSONResponse({"detail":"Não autorizado"},status_code=401)
     c=conn_db(); r=[dict(x) for x in c.execute("SELECT * FROM fornecedores ORDER BY id DESC")]; c.close(); return r
 
 @app.post("/api/fornecedores")
 async def add_forn(req: Request, authorization: str = Header("")):
-    u=me_or_401(authorization)
+    u=get_user_from_token(authorization)
     if not u: return JSONResponse({"detail":"Não autorizado"},status_code=401)
     d=await req.json(); c=conn_db(); c.execute("INSERT INTO fornecedores (nome,telefone,produto,preco,localizacao) VALUES (?,?,?,?,?)",(d.get("nome"),d.get("telefone"),d.get("produto"),float(d.get("preco") or 0),d.get("localizacao",""))); c.commit(); c.close(); return {"ok":True}
 
 @app.post("/api/despesas")
 async def add_desp(req: Request, authorization: str = Header("")):
-    u=me_or_401(authorization)
+    u=get_user_from_token(authorization)
     if not u: return JSONResponse({"detail":"Não autorizado"},status_code=401)
     d=await req.json(); c=conn_db(); c.execute("INSERT INTO despesas (descricao,valor,categoria,data) VALUES (?,?,?,?)",(d.get("descricao"),float(d.get("valor") or 0),d.get("categoria"),datetime.now().strftime("%d/%m"))); c.commit(); c.close(); return {"ok":True}
 
 @app.post("/api/producao")
 async def add_prod2(req: Request, authorization: str = Header("")):
-    u=me_or_401(authorization)
+    u=get_user_from_token(authorization)
     if not u: return JSONResponse({"detail":"Não autorizado"},status_code=401)
     d=await req.json(); c=conn_db(); p=c.execute("SELECT * FROM products WHERE id=?",(int(d.get("produto_id") or 0),)).fetchone()
     if p: c.execute("INSERT INTO producao (produto,produto_id,qtd,obs,data) VALUES (?,?,?,?,?)",(p["nome"],p["id"],int(d.get("qtd") or 1),d.get("obs",""),datetime.now().strftime("%d/%m"))); c.execute("UPDATE products SET stock=stock+? WHERE id=?",(int(d.get("qtd") or 1),p["id"]))
@@ -247,21 +242,21 @@ async def add_prod2(req: Request, authorization: str = Header("")):
 
 @app.post("/api/compras")
 async def add_compra(req: Request, authorization: str = Header("")):
-    u=me_or_401(authorization)
+    u=get_user_from_token(authorization)
     if not u: return JSONResponse({"detail":"Não autorizado"},status_code=401)
     d=await req.json(); c=conn_db(); f=c.execute("SELECT * FROM fornecedores WHERE id=?",(int(d.get("fornecedor_id") or 0),)).fetchone(); fname=f["nome"] if f else "Fornecedor"
     total=float(d.get("preco_unitario") or 0)*int(d.get("qtd") or 1); c.execute("INSERT INTO compras (fornecedor,fornecedor_id,produto,qtd,total,pagamento,data) VALUES (?,?,?,?,?,?,?)",(fname,int(d.get("fornecedor_id") or 0),d.get("produto"),int(d.get("qtd") or 1),total,d.get("pagamento"),datetime.now().strftime("%d/%m"))); c.commit(); c.close(); return {"ok":True}
 
 @app.get("/api/admin/painel")
 async def painel(authorization: str = Header("")):
-    u=me_or_401(authorization)
+    u=get_user_from_token(authorization)
     if not u or not u["is_admin"]: return JSONResponse({"detail":"Só Admin"},status_code=403)
     c=conn_db(); tv=c.execute("SELECT COALESCE(SUM(total),0) FROM vendas").fetchone()[0]; tc=c.execute("SELECT COALESCE(SUM(total),0) FROM compras").fetchone()[0]; td=c.execute("SELECT COALESCE(SUM(valor),0) FROM despesas").fetchone()[0]; div=c.execute("SELECT COALESCE(SUM(total),0) FROM vendas WHERE estado='Dívida'").fetchone()[0]; uv=[dict(x) for x in c.execute("SELECT data,cliente,produto,qtd,total FROM vendas ORDER BY id DESC LIMIT 10")]; uc=[dict(x) for x in c.execute("SELECT data,fornecedor,produto,qtd,total FROM compras ORDER BY id DESC LIMIT 10")]; fl=[dict(x) for x in c.execute("SELECT data,quem,acao,detalhe FROM logs ORDER BY id DESC LIMIT 20")]; c.close()
     return {"resumo":{"total_vendas":tv,"lucro_liquido_final":tv-tc-td,"dividas":div},"ultimas_vendas":uv,"ultimas_compras":uc,"fluxo":fl}
 
 @app.get("/api/backup")
 async def backup(authorization: str = Header("")):
-    u=me_or_401(authorization)
+    u=get_user_from_token(authorization)
     if not u: return JSONResponse({"detail":"Não autorizado"},status_code=401)
     c=conn_db(); data={t:[dict(x) for x in c.execute(f"SELECT * FROM {t}")] for t in ["users","products","vendas","encomendas"]}; c.close(); return data
 
