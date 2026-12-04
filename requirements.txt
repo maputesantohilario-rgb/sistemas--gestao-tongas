@@ -1,5 +1,11 @@
 fastapi
 uvicorn[standard]
-jinja2
+python-jose[cryptography]
+bcrypt==4.0.1
+SQLAlchemy
+fpdf2
+openpyxl
+python-dotenv
+pydantic
 python-multipart
-itsdangerous
+psycopg2-binary
