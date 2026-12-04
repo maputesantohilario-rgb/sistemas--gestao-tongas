@@ -5,15 +5,12 @@ import sqlite3, os, hashlib, csv, io
 from datetime import datetime, timedelta
 
 app = FastAPI()
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+BASE_DIR = os.path.dirname(os.path.abspath(_file_))
 DB = os.path.join(BASE_DIR, "tongas.db")
 os.makedirs(os.path.join(BASE_DIR, "static"), exist_ok=True)
 app.mount("/static", StaticFiles(directory=os.path.join(BASE_DIR, "static")), name="static")
 
 SECRET = "tonga-segredo-123"
-
-# ============ TONGAS BBQ - NUMERO DO DONO ============
-ADMIN_WHATSAPP = "258870519570"
 
 def conn_db():
     c = sqlite3.connect(DB)
@@ -60,25 +57,20 @@ def log(quem,acao,detalhe):
 async def home():
     for p in [os.path.join(BASE_DIR,"templates","index.html"), os.path.join(BASE_DIR,"index.html"), os.path.join(BASE_DIR,"static","index.html")]:
         if os.path.exists(p): return FileResponse(p)
-    return HTMLResponse("<h1>TONGAS BBQ - falta templates/index.html</h1>")
+    return HTMLResponse("<h1>Tongas - falta templates/index.html</h1>")
 
-# ============ LOGIN - ABAS: 1.CLIENTE / 2.FUNCIONARIO / 3.ADMIN ============
 @app.post("/api/login")
 async def login(req: Request):
     d=await req.json(); c=conn_db(); u=c.execute("SELECT * FROM users WHERE telefone=?",(str(d.get("telefone")),)).fetchone(); c.close()
     if not u or u["password"]!=hash_pw(d.get("password")): return JSONResponse({"detail":"Telefone ou senha incorreta"},status_code=401)
     if u["active"]==0: return JSONResponse({"detail":"Conta desativada"},status_code=403)
-    tipo_aba = d.get("tipo_login", "Cliente")
-    if u["tipo"] != tipo_aba:
-        return JSONResponse({"detail":f"Esta conta é de {u['tipo']}. Entra na aba {u['tipo']}!"},status_code=403)
     return {"token":make_token(u["id"])}
 
-# ============ REGISTO - SÓ CLIENTE CRIA CONTA ============
 @app.post("/api/register")
 async def register(req: Request):
     d=await req.json(); c=conn_db()
     try:
-        c.execute("INSERT INTO users (nome,telefone,idade,email,foto,pais,bairro,endereco,tipo,password,pontos,is_admin) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",(d.get("nome"),str(d.get("telefone")),int(d.get("idade") or 18),d.get("email",""),d.get("foto",""),d.get("pais","Moçambique"),d.get("bairro",""),d.get("endereco",""),"Cliente",hash_pw(d.get("password")),0,0))
+        c.execute("INSERT INTO users (nome,telefone,idade,email,foto,pais,bairro,endereco,tipo,password,pontos,is_admin) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",(d.get("nome"),str(d.get("telefone")),int(d.get("idade") or 18),d.get("email",""),d.get("foto",""),d.get("pais","Moçambique"),d.get("bairro",""),d.get("endereco",""),d.get("tipo","Cliente"),hash_pw(d.get("password")),0,1 if d.get("tipo")=="Admin" else 0))
         c.commit(); uid=c.execute("SELECT id FROM users WHERE telefone=?",(str(d.get("telefone")),)).fetchone()[0]
     except Exception as e:
         c.close(); return JSONResponse({"detail":"Telefone já existe"},status_code=400)
@@ -135,7 +127,6 @@ async def dash(authorization: str = Header("")):
     graf=[{"label":(datetime.now()-timedelta(days=6-i)).strftime("%a"),"vendas":0} for i in range(7)]
     return {"semana":{"vendas":vendas,"lucro":lucro},"totais":{"clientes":clientes,"dividas":dividas},"grafico":graf,"mais_vendidos":mv}
 
-# ============ VENDAS - MENSAGEM VAI PARA O TEU NUMERO 870519570 ============
 @app.post("/api/vendas")
 async def venda(req: Request, authorization: str = Header("")):
     u=get_user_from_token(authorization)
@@ -146,8 +137,7 @@ async def venda(req: Request, authorization: str = Header("")):
     c.execute("INSERT INTO vendas (produto,produto_id,qtd,total,cliente,cliente_tel,pagamento,data_pagamento,data,estado,quem) VALUES (?,?,?,?,?,?,?,?,?,?,?)",(p["nome"],p["id"],qtd,total,d.get("cliente","Cliente Balcão"),d.get("cliente_tel",""),d.get("pagamento","Dinheiro"),d.get("data_pagamento",""),datetime.now().strftime("%d/%m %H:%M"),estado,u["nome"]))
     c.execute("UPDATE products SET stock=stock-? WHERE id=?",(qtd,p["id"]))
     vid=c.execute("SELECT MAX(id) FROM vendas").fetchone()[0]; c.commit(); c.close(); log(u["nome"],"Venda",f"{p['nome']} x{qtd} = {total} MT")
-    link_admin = f"https://wa.me/{ADMIN_WHATSAPP}?text=NOVA VENDA - TONGAS BBQ: {p['nome']} x{qtd} = {total} MT - Cliente: {d.get('cliente')} ({d.get('cliente_tel')}) Pagamento: {d.get('pagamento')}"
-    return {"total":total,"whatsapp_link":link_admin,"id":vid}
+    return {"total":total,"whatsapp_link":f"https://wa.me/258{d.get('cliente_tel','')}?text=Obrigado pela compra! Total {total} MT","id":vid}
 
 @app.post("/api/vendas/{vid}/pagar")
 async def pagar(vid:int, authorization: str = Header("")):
@@ -163,16 +153,12 @@ async def get_enc(authorization: str = Header("")):
     if u["tipo"]=="Cliente": r=[dict(x) for x in c.execute("SELECT * FROM encomendas WHERE telefone=? ORDER BY id DESC",(u["telefone"],))]
     else: r=[dict(x) for x in c.execute("SELECT * FROM encomendas ORDER BY id DESC")]
     c.close(); return r
-
-# ============ ENCOMENDAS - MENSAGEM VAI PARA O TEU NUMERO 870519570 ============
+a
 @app.post("/api/encomendas")
 async def add_enc(req: Request, authorization: str = Header("")):
     u=get_user_from_token(authorization)
     if not u: return JSONResponse({"detail":"Não autorizado"},status_code=401)
-    d=await req.json(); c=conn_db()
-    msg = f"🔥 NOVA ENCOMENDA - TONGAS BBQ%0A%0A👤 Cliente: {u['nome']}%0A📞 Tel: {u['telefone']}%0A🍔 Pedido: {d.get('tipo')}%0A📝 Personalização: {d.get('personalizacao','')}%0A📅 Entrega: {d.get('data_entrega')} às {d.get('hora_entrega')}%0A🚚 Modo: {d.get('modo')}%0A💰 Sinal: {d.get('sinal')}%0A📋 Obs: {d.get('obs','')}"
-    link_admin = f"https://wa.me/{ADMIN_WHATSAPP}?text={msg}"
-    c.execute("INSERT INTO encomendas (cliente,telefone,tipo,personalizacao,data_entrega,hora_entrega,modo,sinal,obs,estado,preco,whatsapp_link,data) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",(d.get("cliente",u["nome"]),u["telefone"],d.get("tipo"),d.get("personalizacao",""),d.get("data_entrega"),d.get("hora_entrega"),d.get("modo"),d.get("sinal"),d.get("obs",""),"Pendente",150,link_admin,datetime.now().strftime("%d/%m"))); c.commit(); c.close(); return {"msg":"Encomenda recebida!", "whatsapp_link": link_admin}
+    d=await req.json(); c=conn_db(); c.execute("INSERT INTO encomendas (cliente,telefone,tipo,personalizacao,data_entrega,hora_entrega,modo,sinal,obs,estado,preco,whatsapp_link,data) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",(d.get("cliente",u["nome"]),u["telefone"],d.get("tipo"),d.get("personalizacao",""),d.get("data_entrega"),d.get("hora_entrega"),d.get("modo"),d.get("sinal"),d.get("obs",""),"Pendente",150,f"https://wa.me/258{u['telefone']}?text=Nova encomenda {d.get('tipo')}",datetime.now().strftime("%d/%m"))); c.commit(); c.close(); return {"msg":"Encomenda recebida!"}
 
 @app.post("/api/encomendas/{eid}/estado")
 async def enc_estado(eid:int, req: Request, estado: str = "", authorization: str = Header("")):
@@ -197,26 +183,6 @@ async def pessoas(authorization: str = Header("")):
     u=get_user_from_token(authorization)
     if not u or not u["is_admin"]: return JSONResponse({"detail":"Só Admin"},status_code=403)
     c=conn_db(); r=[dict(x) for x in c.execute("SELECT id,nome,telefone,tipo,pontos,active FROM users ORDER BY id")]; c.close(); return r
-
-# ============ ADMIN CRIA FUNCIONÁRIO - SÓ ADMIN ============
-@app.post("/api/pessoas")
-async def criar_pessoa(req: Request, authorization: str = Header("")):
-    u=get_user_from_token(authorization)
-    if not u or not u["is_admin"]:
-        return JSONResponse({"detail":"Só Admin"}, status_code=403)
-    d=await req.json(); c=conn_db()
-    try:
-        tipo_novo = d.get("tipo", "Funcionário")
-        if tipo_novo != "Funcionário":
-            c.close()
-            return JSONResponse({"detail":"Admin só pode criar Funcionário"}, status_code=400)
-        c.execute("INSERT INTO users (nome,telefone,idade,email,tipo,password,pontos,is_admin) VALUES (?,?,?,?,?,?,?,?)",
-            (d.get("nome"), str(d.get("telefone")), int(d.get("idade") or 18), d.get("email",""), tipo_novo, hash_pw(d.get("password")), 0, 0))
-        c.commit()
-    except Exception as e:
-        c.close(); return JSONResponse({"detail":"Telefone já existe!"}, status_code=400)
-    c.close(); log(u["nome"], "Criou Funcionário", d.get("nome",""))
-    return {"ok":True, "msg":"Funcionário criado com sucesso!"}
 
 @app.post("/api/pessoas/{pid}/demitir")
 async def demitir(pid:int, authorization: str = Header("")):
