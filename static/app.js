@@ -7,9 +7,11 @@ function esc(s){ return String(s||'').replace(/\\/g,"\\\\").replace(/'/g,"\\'").
 function toast(m){ let t=document.getElementById('toast'); if(!t){ t=document.createElement('div'); t.id='toast'; t.style.cssText='position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#1A0F0F;color:#fff;padding:12px 20px;border-radius:999px;z-index:999;font-weight:700;max-width:90vw;text-align:center'; document.body.appendChild(t);} t.innerText=m; t.style.display='block'; clearTimeout(t._h); t._h=setTimeout(()=>t.style.display='none',3000); }
 function trocarTema(){ let t=document.body.getAttribute('data-tema')||'claro'; let n=t==='escuro'?'claro':'escuro'; document.body.setAttribute('data-tema',n); let b=document.getElementById('btnTema'); if(b) b.innerText=n==='escuro'?'☀️ Claro':'🌙 Escuro'; localStorage.setItem('tongas_tema',n); }
 function toggleMenu(){ document.getElementById('sidebar')?.classList.toggle('open'); }
+function setRole(r,btn){ document.body.setAttribute('data-role',r); document.querySelectorAll('.tabs2 button').forEach(x=>{ if(x.innerText.includes('Admin')||x.innerText.includes('Funcion')||x.innerText.includes('Cliente')) x.classList.remove('on'); }); if(btn) btn.classList.add('on'); localStorage.setItem('tongas_role',r); }
 function modo(m,btn){ document.getElementById('boxLogin')?.classList.toggle('hidden',m!=='login'); document.getElementById('boxCriar')?.classList.toggle('hidden',m!=='criar'); document.querySelectorAll('.tabs2 button').forEach(x=>{ if(x.innerText==='ENTRAR'||x.innerText==='CRIAR CONTA') x.classList.remove('on'); }); if(btn) btn.classList.add('on'); }
 function verSenha(id){ let s=document.getElementById(id||'loginSenha'); if(s) s.type=s.type==='password'?'text':'password'; }
 function mostrarSec(id, btn){ ['dashSec','pessoasSec','produtosSec','vendasSec','producaoSec','caixaSec','fornecedorSec','fazerEncSec','minhasEncSec','encomendasSec','dividasSec','adminSec','historicoSec','sugestaoSec','perfilSec'].forEach(s=>document.getElementById(s)?.classList.add('hidden')); document.getElementById(id)?.classList.remove('hidden'); document.querySelectorAll('.sidebar button[data-sec]').forEach(b=>b.classList.remove('on')); if(btn) btn.classList.add('on'); document.getElementById('sidebar')?.classList.remove('open'); window.scrollTo({top:0,behavior:'smooth'}); }
+function voltarProdutos(){ mostrarSec('produtosSec', document.querySelector('#menuCliente [data-sec="produtosSec"], #menuFunc [data-sec="produtosSec"], #menuAdmin [data-sec="produtosSec"]')); }
 function sair(){ localStorage.removeItem('token'); localStorage.removeItem('tongas_token'); token=''; location.href='/'; }
 function lerFoto(e){ const f=e.target.files[0]; if(!f) return; const rd=new FileReader(); rd.onload=()=>{ FOTO_TEMP=rd.result; toast('Foto carregada!'); }; rd.readAsDataURL(f); }
 function lerFotoPerfil(e){ const f=e.target.files[0]; if(!f) return; const rd=new FileReader(); rd.onload=()=>{ FOTO_PERFIL=rd.result; let img=document.getElementById('perfilFotoPrev'); if(img) img.src=FOTO_PERFIL; }; rd.readAsDataURL(f); }
@@ -29,7 +31,7 @@ async function carregarDados(){
   let iu=document.getElementById('infoUser'); if(iu) iu.innerText=ME.tipo+' • '+ME.telefone;
   let ip=document.getElementById('infoPontos'); if(ip) ip.innerText='⭐ Pontos: '+(ME.pontos||0);
   if(ME.foto){ let a=document.getElementById('meuAvatar'); if(a) a.src=ME.foto; let sf=document.getElementById('sideFoto'); if(sf) sf.src=ME.foto; }
-  const isAdmin=ME.is_admin, isFunc=ME.tipo==='Funcionário', isCliente=ME.tipo==='Cliente';
+  const isAdmin=(ME.is_admin===true || ME.tipo==='Admin'), isFunc=(ME.tipo==='Funcionário'), isCliente=(ME.tipo==='Cliente');
   document.getElementById('menuCliente')?.classList.toggle('hidden', !isCliente);
   document.getElementById('menuFunc')?.classList.toggle('hidden', !isFunc);
   document.getElementById('menuAdmin')?.classList.toggle('hidden', !isAdmin);
@@ -58,7 +60,10 @@ async function carregarDados(){
   try{
     if(isAdmin){
       const pessoas=await api('/api/pessoas'); let lp=document.getElementById('listaPessoas'); if(lp) lp.innerHTML=pessoas.map(p=>{ const ativo=p.active!==false; return `<div class="linha"><b>${esc(p.nome)}</b> - ${p.telefone} - ${p.tipo} - Pontos: ${p.pontos} ${ativo?'<span class="badge-ok">Ativo</span>':'<span class="badge-off">DEMITIDO</span>'} ${p.id!==ME.id?(ativo?`<button class="btn btn-red" onclick="demitirPessoa(${p.id},'${esc(p.nome)}')">Demitir</button>`:`<button class="btn btn-green" onclick="reativarPessoa(${p.id},'${esc(p.nome)}')">Reativar</button>`):''}</div>`; }).join('');
-      const fin=await api('/api/financeiro'); let ld=document.getElementById('listaDividas'); if(ld) ld.innerHTML=fin.dividas.map(v=>`<div class="linha"><b>${esc(v.cliente)}</b> - ${esc(v.produto)} - ${v.total} MT <button class="btn btn-green" onclick="pagarDivida(${v.id})">Marcar Pago</button></div>`).join('')||'Sem dívidas'; let lc=document.getElementById('listaCompras'); if(lc) lc.innerHTML=fin.compras.slice(0,20).map(c=>`<div class="linha">${esc(c.fornecedor)} - ${esc(c.produto)} x${c.qtd} = ${c.total} MT</div>`).join(''); const sug=await api('/api/sugestoes'); let ls=document.getElementById('listaSugestoes'); if(ls) ls.innerHTML=sug.map(s=>`<div class="linha"><b>${esc(s.cliente)}</b> [${s.tipo}] - ${esc(s.texto)} - ${s.data}</div>`).join('')||'Sem sugestões';
+    }
+    if(isAdmin || isFunc){
+      const fin=await api('/api/financeiro'); let ld=document.getElementById('listaDividas'); if(ld) ld.innerHTML=fin.dividas.map(v=>`<div class="linha"><b>${esc(v.cliente)}</b> - ${esc(v.produto)} - ${v.total} MT <button class="btn btn-green" onclick="pagarDivida(${v.id})">Marcar Pago</button></div>`).join('')||'Sem dívidas'; let lc=document.getElementById('listaCompras'); if(lc) lc.innerHTML=fin.compras.slice(0,20).map(c=>`<div class="linha">${esc(c.fornecedor)} - ${esc(c.produto)} x${c.qtd} = ${c.total} MT</div>`).join('');
+      if(isAdmin){ const sug=await api('/api/sugestoes'); let ls=document.getElementById('listaSugestoes'); if(ls) ls.innerHTML=sug.map(s=>`<div class="linha"><b>${esc(s.cliente)}</b> [${s.tipo}] - ${esc(s.texto)} - ${s.data}</div>`).join('')||'Sem sugestões'; }
     }
   }catch(e){}
   try{ if(!isCliente){ const forn=await api('/api/fornecedores'); let lf=document.getElementById('listaForn'); if(lf) lf.innerHTML=forn.map(f=>`<div class="linha"><b>${esc(f.nome)}</b> - ${f.telefone} - ${esc(f.produto)} - ${f.preco} MT - ${esc(f.localizacao)}</div>`).join('')||'Sem fornecedores'; let cf=document.getElementById('cForn'); if(cf) cf.innerHTML=forn.map(f=>`<option value="${f.id}">${esc(f.nome)} - ${esc(f.produto)}</option>`).join(''); } }catch(e){}
@@ -82,7 +87,18 @@ async function cancelarEnc(id){ if(!confirm('Cancelar esta encomenda?')) return;
 async function addSugestao(){ try{ await api('/api/sugestoes','POST',{texto:val('sugTexto'),tipo:val('sugTipo')}); toast('Obrigado! Recebemos a tua mensagem.'); document.getElementById('sugTexto').value=''; carregarDados(); }catch(e){ alert(e.message); } }
 async function carregarPainelAdmin(){ try{ let d=await api('/api/admin/painel'); let r=document.getElementById('adminResumo'); if(r) r.innerHTML=`<div class="kpis"><div class="kpi"><span>Total Vendas</span><b>${d.resumo.total_vendas} MT</b></div><div class="kpi"><span>Lucro Líquido</span><b>${d.resumo.lucro_liquido_final} MT</b></div><div class="kpi"><span>Dívidas</span><b>${d.resumo.dividas} MT</b></div></div>`; let v=document.getElementById('adminVendas'); if(v) v.innerHTML='<h3>Últimas Vendas</h3>'+d.ultimas_vendas.map(x=>`<div class="linha">${x.data} - ${esc(x.cliente)} - ${esc(x.produto)} x${x.qtd} = ${x.total} MT</div>`).join(''); let c=document.getElementById('adminCompras'); if(c) c.innerHTML='<h3>Últimas Compras</h3>'+d.ultimas_compras.map(x=>`<div class="linha">${x.data} - ${esc(x.fornecedor)} - ${esc(x.produto)} x${x.qtd} = ${x.total} MT</div>`).join(''); let f=document.getElementById('adminFluxo'); if(f) f.innerHTML='<h3>Logs</h3>'+d.fluxo.map(l=>`<div class="linha">${l.data} - <b>${esc(l.quem)}</b> - ${esc(l.acao)} - ${esc(l.detalhe)}</div>`).join(''); }catch(e){ alert(e.message); } }
 async function backup(){ try{ let d=await api('/api/backup'); let blob=new Blob([JSON.stringify(d,null,2)],{type:'application/json'}); let a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='tongas-backup.json'; a.click(); }catch(e){ alert(e.message); } }
-async function exportExcel(){ window.open('/api/export/excel','_blank'); }
+async function exportExcel(){
+  try{
+    const r = await fetch('/api/export/excel', {headers:{'Authorization':'Bearer '+token}});
+    if(!r.ok) throw new Error('Sem permissão - só Admin');
+    const blob = await r.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'tongas.xlsx';
+    a.click();
+    toast('Excel baixado!');
+  }catch(e){ alert(e.message); }
+}
 window.addEventListener('load', ()=>{
   let ts=localStorage.getItem('tongas_tema')||'claro'; document.body.setAttribute('data-tema',ts); let b=document.getElementById('btnTema'); if(b) b.innerText=ts==='escuro'?'☀️ Claro':'🌙 Escuro';
   let rl=localStorage.getItem('tongas_role')||'admin'; document.body.setAttribute('data-role',rl);
