@@ -1,205 +1,150 @@
 <!DOCTYPE html>
-<html lang="pt">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>TONGAS BBQ</title>
-<style>
-*{margin:0;padding:0;box-sizing:border-box;font-family:Arial,sans-serif}
-body{background:#111;color:#fff;padding:10px;padding-bottom:90px}
-.header{text-align:center;padding:20px 10px;background:#1a1a1a;border-radius:15px;margin-bottom:10px}
-.header h1{font-size:34px;color:#ff6b00}
-.header p{color:#ccc;margin-top:5px}
-.btn{display:block;text-align:center;padding:15px;border-radius:12px;font-weight:bold;text-decoration:none;font-size:17px;margin:8px 0;border:none;cursor:pointer;width:100%}
-.btn-green{background:#25D366;color:white}
-.btn-dark-green{background:#128C7E;color:white}
-.btn-orange{background:#ff6b00;color:white}
-.btn-dark{background:#333;color:white}
-.card{background:#1e1e1e;padding:15px;border-radius:15px;margin:10px 0}
-input,select,textarea{width:100%;padding:12px;margin:6px 0;border-radius:10px;border:none;background:#2a2a2a;color:white;font-size:15px}
-.tabs{display:flex;gap:5px;margin:10px 0}
-.tab{flex:1;padding:12px;text-align:center;background:#333;border-radius:10px;cursor:pointer;font-weight:bold;font-size:14px}
-.tab.active{background:#ff6b00}
-.prod{display:flex;gap:10px;background:#222;padding:10px;border-radius:12px;margin:8px 0;align-items:center}
-.prod img{width:70px;height:70px;object-fit:cover;border-radius:10px;background:#333}
-.prod b{color:#ff6b00}
-.badge{font-size:11px;background:#ff6b00;padding:3px 8px;border-radius:20px}
-.nav{position:fixed;bottom:0;left:0;right:0;background:#1a1a1a;display:flex;padding:8px;gap:5px;z-index:99}
-.nav button{flex:1;padding:12px;background:#333;color:white;border:none;border-radius:10px;font-size:12px;cursor:pointer}
-.nav button.active{background:#ff6b00}
-.hidden{display:none}
-.small{font-size:13px;color:#aaa}
-</style>
-</head>
-<body>
+<html lang="pt"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TONGAS BBQ</title><link rel="stylesheet" href="/static/style.css"></head>
+<body data-tema="claro" data-role="admin">
 
-<div class="header">
-  <h1>🔥 TONGAS BBQ</h1>
-  <p>Burgers • BBQ • Pizzas • Bebidas | Matola</p>
-  <a href="tel:+258870519570" class="btn btn-green">📞 LIGAR AGORA - 870 519 570</a>
-  <a href="https://wa.me/258870519570?text=Olá TONGAS BBQ, quero fazer um pedido!" target="_blank" class="btn btn-dark-green">💬 PEDIR NO WHATSAPP</a>
+<!-- LOGIN -->
+<div id="loginPage" class="login-page">
+  <div class="login-left">
+    <img class="bg" src="/static/imagem/hamburguer.jpg" onerror="this.src='/static/imagem/logo.jpg'">
+    <div class="shade"></div>
+    <div class="txt"><h1>Sabor que <i>fica</i><br>na memória.</h1><p>Hambúrguer, prego, batatas e sumos frescos na Matola. Encomenda rápido e levanta sem fila.</p><span class="tag">🔥 HOJE ABERTO • MATOLA</span></div>
+  </div>
+  <div class="login-right"><div class="login-box">
+    <div style="text-align:center"><img src="/static/imagem/logo.jpg" style="width:180px;height:auto;display:block;margin:0 auto 5px auto;object-fit:contain;background:transparent;"></div>
+    <h2>TONGAS BBQ</h2><p class="sub">Lanchonete • Matola</p><p class="date" id="dataHoje"></p>
+    <div class="tabs2" id="tabsRole"><button class="on" onclick="setRole('admin',this)">Admin</button><button onclick="setRole('funcionario',this)">Funcionário</button><button onclick="setRole('cliente',this)">Cliente</button></div>
+    <div class="tabs2" id="tabsModo"><button class="on" onclick="modo('login',this)">ENTRAR</button><button onclick="modo('criar',this)">CRIAR CONTA</button></div>
+    <div id="boxLogin">
+      <input id="loginTel" placeholder="Telefone ex: 840000000"><div class="pass"><input id="loginSenha" type="password" placeholder="Senha"><button type="button" onclick="verSenha('loginSenha')">Ver</button></div>
+      <input id="loginCodigo" placeholder="Código Funcionário: 010225" style="display:none">
+      <p class="msg" id="authMsg"></p><button class="btn-main" onclick="login()">Entrar</button>
+      <p class="muted" id="dicaPapel" style="text-align:center;margin-top:10px;font-size:13px">A entrar como: <b>Admin</b> • Teste: 820000000 / 1234</p>
+    </div>
+    <div id="boxCriar" class="hidden">
+      <input id="rNome" placeholder="Nome completo"><input id="rTel" placeholder="Telefone"><input id="rIdade" type="number" placeholder="Idade" value="18"><input id="rEmail" placeholder="Email (opcional)"><input id="rBairro" placeholder="Bairro ex: Matola"><input id="rEndereco" placeholder="Endereço"><select id="rTipo"><option>Cliente</option><option>Funcionário</option><option>Admin</option></select>
+      <input id="rCodigo" placeholder="Código Funcionário: 010225" style="display:none">
+      <input id="rSenha" type="password" placeholder="Criar senha (4+)">
+      <p class="msg" id="authMsg2"></p><button class="btn-gold" onclick="registar()">Criar Conta</button>
+    </div>
+    <p class="muted" style="text-align:center;margin-top:14px">Ao entrar aceitas as regras da casa.</p>
+  </div></div>
 </div>
 
-<div id="authPage" class="card">
-  <h2 id="authTitle">Entrar - TONGAS BBQ</h2>
-  <p class="small">Escolhe o teu tipo de conta:</p>
-  <div class="tabs">
-    <div class="tab active" onclick="setTipoLogin('Cliente',this)">1. CLIENTE</div>
-    <div class="tab" onclick="setTipoLogin('Funcionário',this)">2. FUNCIONÁRIO</div>
-    <div class="tab" onclick="setTipoLogin('Admin',this)">3. ADMIN</div>
-  </div>
-  <div id="loginBox">
-    <input id="loginTel" placeholder="Telefone ex: 870519570">
-    <input id="loginPass" type="password" placeholder="Senha">
-    <button class="btn btn-orange" onclick="fazerLogin()">ENTRAR</button>
-    <button class="btn btn-dark" onclick="mostrarRegisto()">Não tens conta? CRIAR CONTA CLIENTE</button>
-  </div>
-  <div id="regBox" class="hidden">
-    <p class="small">Nova conta será sempre <b>CLIENTE</b>. Funcionário só Admin cria.</p>
-    <input id="regNome" placeholder="Nome completo">
-    <input id="regTel" placeholder="Telefone">
-    <input id="regIdade" type="number" placeholder="Idade">
-    <input id="regBairro" placeholder="Bairro">
-    <input id="regEndereco" placeholder="Endereço / Referência">
-    <input id="regEmail" placeholder="Email (opcional)">
-    <input id="regPass" type="password" placeholder="Criar senha">
-    <button class="btn btn-orange" onclick="fazerRegisto()">CRIAR CONTA CLIENTE</button>
-    <button class="btn btn-dark" onclick="mostrarLogin()">Já tens conta? ENTRAR</button>
-  </div>
-</div>
+<!-- BOAS VINDAS -->
+<div id="welcome" class="welcome hidden"><div><img id="welcomeFoto" src="/static/imagem/logo.jpg"><h1 id="welcomeNome">Bem-vindo!</h1><p id="welcomeTexto"></p><button onclick="entrarSistema()">Entrar no Sistema →</button></div></div>
 
-<div id="appPage" class="hidden">
-  <div class="card">
-    <div style="display:flex;gap:8px;align-items:center">
-      <div style="flex:1"><b id="userNome">Olá</b><br><span class="small" id="userTipo"></span> • <span id="userPontos"></span> pontos</div>
-      <button onclick="sair()" style="background:#e74c3c;color:white;border:none;padding:10px 15px;border-radius:10px">Sair</button>
-    </div>
-  </div>
+<!-- APP -->
+<div id="app" class="hidden">
+<div class="topbar"><div class="brand"><b>🍔 TONGAS BBQ</b><small id="saudacao">Olá</small></div><div class="top-actions"><span id="infoUser" class="muted"></span><span id="infoPontos" class="muted"></span><button class="btn" id="btnTema" onclick="trocarTema()">🌙 Escuro</button><button class="btn" onclick="toggleMenu()">☰</button><img id="meuAvatar" class="avatar-top" src="/static/imagem/logo.jpg" onclick="abrirPerfil()"></div></div>
+<div class="layout">
+<aside class="sidebar" id="sidebar"><div class="perfil"><img id="sideFoto" src="/static/imagem/logo.jpg"><div><b id="infoUser2">Tongas</b><br><small class="muted">Matola</small></div></div>
+<div id="menuAdmin"><h4>Admin</h4><button data-sec="dashSec" onclick="mostrarSec('dashSec',this)">📊 Dashboard</button><button data-sec="produtosSec" onclick="mostrarSec('produtosSec',this)">🍔 Produtos</button><button data-sec="vendasSec" onclick="mostrarSec('vendasSec',this)">💰 Vendas</button><button data-sec="producaoSec" onclick="mostrarSec('producaoSec',this)">👨‍🍳 Produção</button><button data-sec="caixaSec" onclick="mostrarSec('caixaSec',this)">🧾 Caixa</button><button data-sec="fornecedorSec" onclick="mostrarSec('fornecedorSec',this)">🚚 Fornecedores</button><button data-sec="encomendasSec" onclick="mostrarSec('encomendasSec',this)">📦 Encomendas</button><button data-sec="dividasSec" onclick="mostrarSec('dividasSec',this)">⚠️ Dívidas</button><button data-sec="pessoasSec" onclick="mostrarSec('pessoasSec',this)">👥 Pessoas</button><button data-sec="adminSec" onclick="mostrarSec('adminSec',this);carregarPainelAdmin()">🛡️ Painel Admin</button><button data-sec="historicoSec" onclick="mostrarSec('historicoSec',this)">📜 Histórico</button><button data-sec="sugestaoSec" onclick="mostrarSec('sugestaoSec',this)">💡 Sugestões</button><button data-sec="perfilSec" onclick="mostrarSec('perfilSec',this)">👤 Perfil</button></div>
+<div id="menuFunc" class="hidden"><h4>Funcionário</h4><button data-sec="vendasSec" onclick="mostrarSec('vendasSec',this)">💰 Vendas</button><button data-sec="produtosSec" onclick="mostrarSec('produtosSec',this)">🍔 Produtos</button><button data-sec="producaoSec" onclick="mostrarSec('producaoSec',this)">👨‍🍳 Produção</button><button data-sec="caixaSec" onclick="mostrarSec('caixaSec',this)">🧾 Caixa</button><button data-sec="fornecedorSec" onclick="mostrarSec('fornecedorSec',this)">🚚 Fornecedores</button><button data-sec="encomendasSec" onclick="mostrarSec('encomendasSec',this)">📦 Encomendas</button><button data-sec="dividasSec" onclick="mostrarSec('dividasSec',this)">⚠️ Dívidas</button><button data-sec="historicoSec" onclick="mostrarSec('historicoSec',this)">📜 Histórico</button><button data-sec="perfilSec" onclick="mostrarSec('perfilSec',this)">👤 Perfil</button></div>
+<div id="menuCliente" class="hidden"><h4>Cliente</h4><button data-sec="produtosSec" onclick="mostrarSec('produtosSec',this)">🍔 Produtos</button><button data-sec="fazerEncSec" onclick="mostrarSec('fazerEncSec',this)">📦 Fazer Encomenda</button><button data-sec="minhasEncSec" onclick="mostrarSec('minhasEncSec',this)">📋 Minhas Encomendas</button><button data-sec="historicoSec" onclick="mostrarSec('historicoSec',this)">📜 Histórico</button><button data-sec="sugestaoSec" onclick="mostrarSec('sugestaoSec',this)">💡 Sugestão</button><button data-sec="perfilSec" onclick="mostrarSec('perfilSec',this)">👤 Perfil</button></div>
+<button class="sair" onclick="sair()">🚪 Sair</button></aside>
 
-  <div id="pageMenu">
-    <h3>🍔 Menu TONGAS BBQ</h3>
-    <input id="pesquisa" placeholder="🔍 Pesquisar..." oninput="carregarProdutos()">
-    <div id="listaProdutos"></div>
-  </div>
+<main class="main">
+<section id="dashSec"><h2 style="font-family:Georgia;font-size:28px">Dashboard</h2><p class="muted">Visão geral da semana • Tongas BBQ</p>
+<div class="kpis"><div class="kpi"><span>💰 Vendas Semana</span><b id="tVendas">0 MT</b><small>Últimos 7 dias</small></div><div class="kpi"><span>📈 Lucro Semana</span><b id="tLucro">0 MT</b><small>Lucro líquido</small></div><div class="kpi"><span>👥 Clientes</span><b id="tClientes">0</b><small>Registados</small></div><div class="kpi"><span>⚠️ Dívidas</span><b id="tDividas">0 MT</b><small>Por receber</small></div></div>
+<div class="card"><h3>Vendas dos últimos 7 dias</h3><div class="chart" id="grafico"></div><div class="chart-labels" id="graficoLabels"></div></div>
+<div class="dark-panel"><h2>🔥 Mais Vendidos</h2><div id="maisVendidos">Ainda sem vendas</div></div></section>
 
-  <div id="pageEncomendas" class="hidden">
-    <h3>📦 Fazer Encomenda</h3>
-    <div class="card">
-      <select id="encTipo"><option>Burger Clássico</option><option>Burger BBQ Especial</option><option>Pizza Margherita</option><option>Frango BBQ</option><option>Sumo Natural</option><option>Outro - Escrever em Obs</option></select>
-      <textarea id="encPers" placeholder="Personalização ex: Sem cebola, extra queijo"></textarea>
-      <input id="encData" type="date">
-      <input id="encHora" type="time">
-      <select id="encModo"><option>Entrega</option><option>Levantar no local</option></select>
-      <input id="encSinal" placeholder="Sinal / Valor ex: 100 MT">
-      <textarea id="encObs" placeholder="Observações"></textarea>
-      <button class="btn btn-orange" onclick="fazerEncomenda()">ENVIAR ENCOMENDA 🔥</button>
-      <a href="tel:+258870519570" class="btn btn-green">📞 SE FOR URGENTE, LIGAR - 870 519 570</a>
-    </div>
-    <h3>Minhas Encomendas</h3>
-    <div id="listaEncomendas"></div>
-  </div>
+<section id="produtosSec" class="hidden"><div class="card"><h2>Produtos</h2><input id="pesquisaProd" placeholder="🔍 Pesquisar produto..." oninput="carregarDados()"><div id="gridProd" class="prod-grid"></div></div>
+<div class="card" id="adminProdForm"><h3>Adicionar / Editar Produto</h3><input id="pNome" placeholder="Nome"><div class="flex"><input id="pCat" class="flex1" placeholder="Categoria"><input id="pPreco" class="flex1" type="number" placeholder="Preço MT"><input id="pCusto" class="flex1" type="number" placeholder="Custo MT"><input id="pStock" class="flex1" type="number" placeholder="Stock"></div><input id="pDesc" placeholder="Descrição"><label>Foto do produto</label><input type="file" accept="image/*" onchange="lerFoto(event)"><button class="btn btn-dark" id="btnSalvarProd" onclick="salvarProd()">Adicionar Produto</button></div></section>
 
-  <div id="pageHistorico" class="hidden">
-    <h3>⭐ Meus Pontos & Histórico</h3>
-    <div id="listaHistorico"></div>
-  </div>
+<section id="vendasSec" class="hidden"><div class="card"><h2>Nova Venda</h2><select id="vProd"></select><input id="vQtd" type="number" value="1"><input id="vCliente" placeholder="Nome do cliente"><input id="vTel" placeholder="Telefone do cliente"><select id="vPag"><option>M-Pesa</option><option>Dinheiro</option><option>e-Mola</option><option>Fiado / Dívida</option><option>Cartão</option></select><input id="vDataPag" type="date"><button class="btn btn-green" onclick="addVenda()">Confirmar Venda</button></div></section>
 
-  <div id="pagePerfil" class="hidden">
-    <h3>👤 Meu Perfil</h3>
-    <div class="card">
-      <input id="perNome" placeholder="Nome">
-      <input id="perBairro" placeholder="Bairro">
-      <input id="perEndereco" placeholder="Endereço">
-      <input id="perEmail" placeholder="Email">
-      <button class="btn btn-orange" onclick="salvarPerfil()">SALVAR PERFIL</button>
-      <hr style="margin:12px 0;border-color:#333">
-      <input id="senhaAntiga" type="password" placeholder="Senha antiga">
-      <input id="senhaNova" type="password" placeholder="Senha nova">
-      <button class="btn btn-dark" onclick="mudarSenha()">MUDAR SENHA</button>
-    </div>
-    <div class="card">
-      <h4>💡 Sugestão para TONGAS BBQ</h4>
-      <select id="sugTipo"><option>Elogio</option><option>Reclamação</option><option>Ideia</option></select>
-      <textarea id="sugTexto" placeholder="Escreve a tua sugestão..."></textarea>
-      <button class="btn btn-orange" onclick="enviarSugestao()">ENVIAR SUGESTÃO</button>
-    </div>
-  </div>
+<section id="producaoSec" class="hidden"><div class="card"><h2>Produção</h2><select id="prodProd"></select><input id="prodQtd" type="number" value="1"><input id="prodObs" placeholder="Observação"><button class="btn btn-dark" onclick="addProducao()">Registar Produção</button></div></section>
 
-  <div id="pageAdmin" class="hidden">
-    <h3>🛠 Painel Admin - TONGAS BBQ</h3>
-    <div class="card" id="painelAdmin"></div>
-    <div class="card">
-      <h4>➕ Adicionar Produto</h4>
-      <input id="pNome" placeholder="Nome do produto">
-      <select id="pCat"><option>Burgers</option><option>Pizzas</option><option>BBQ</option><option>Bebidas</option></select>
-      <input id="pPreco" type="number" placeholder="Preço MT">
-      <input id="pCusto" type="number" placeholder="Custo MT">
-      <input id="pStock" type="number" placeholder="Stock">
-      <input id="pFoto" placeholder="Link foto (opcional)">
-      <input id="pDesc" placeholder="Descrição">
-      <button class="btn btn-orange" onclick="addProduto()">ADICIONAR PRODUTO</button>
-    </div>
-    <div class="card">
-      <h4>👥 Criar Funcionário (Só Admin)</h4>
-      <input id="fNome" placeholder="Nome do Funcionário">
-      <input id="fTel" placeholder="Telefone do Funcionário">
-      <input id="fIdade" type="number" placeholder="Idade">
-      <input id="fEmail" placeholder="Email">
-      <input id="fPass" type="password" placeholder="Senha para o Funcionário">
-      <button class="btn btn-orange" onclick="criarFuncionario()">CRIAR FUNCIONÁRIO</button>
-      <div id="listaPessoas" style="margin-top:10px"></div>
-    </div>
-    <div class="card"><h4>📦 Todas Encomendas</h4><div id="listaEncomendasAdmin"></div></div>
-  </div>
+<section id="caixaSec" class="hidden"><div class="card"><h2>Caixa / Despesa</h2><input id="sDesc" placeholder="Descrição"><input id="sValor" type="number" placeholder="Valor MT"><input id="sCat" placeholder="Categoria"><button class="btn btn-red" onclick="addDespesa()">Registar Despesa</button></div><div class="card"><h3>Compras</h3><div id="listaCompras"></div></div></section>
 
-  <div id="pageVendas" class="hidden">
-    <h3>💵 Nova Venda</h3>
-    <div class="card">
-      <input id="vCliente" placeholder="Nome do Cliente">
-      <input id="vTel" placeholder="Telefone do Cliente">
-      <select id="vProduto"></select>
-      <input id="vQtd" type="number" value="1">
-      <select id="vPag"><option>Dinheiro</option><option>M-Pesa</option><option>E-Mola</option><option>Dívida</option><option>Cartão</option></select>
-      <button class="btn btn-orange" onclick="fazerVenda()">REGISTAR VENDA</button>
-    </div>
-  </div>
-</div>
+<section id="fornecedorSec" class="hidden"><div class="card" id="adminFornForm"><h2>Novo Fornecedor</h2><input id="fNome" placeholder="Nome"><input id="fTel" placeholder="Telefone"><input id="fProd" placeholder="Produto"><input id="fPreco" type="number" placeholder="Preço"><input id="fLocal" placeholder="Localização"><button class="btn btn-dark" onclick="addForn()">Adicionar</button></div><div class="card"><h3>Fornecedores</h3><div id="listaForn"></div></div><div class="card"><h3>Nova Compra</h3><select id="cForn"></select><input id="cProd" placeholder="Produto"><input id="cQtd" type="number" value="1"><input id="cPreco" type="number" placeholder="Preço unitário"><select id="cPag"><option>Dinheiro</option><option>M-Pesa</option><option>Fiado</option></select><button class="btn btn-green" onclick="addCompra()">Registar Compra</button></div></section>
 
-<div class="nav hidden" id="bottomNav">
-  <button class="active" onclick="showPage('Menu')">🍔 Menu</button>
-  <button onclick="showPage('Encomendas')">📦 Encomendas</button>
-  <button onclick="showPage('Historico')">⭐ Pontos</button>
-  <button onclick="showPage('Perfil')">👤 Perfil</button>
-  <button id="navAdmin" class="hidden" onclick="showPage('Admin')">🛠 Admin</button>
-  <button id="navVendas" class="hidden" onclick="showPage('Vendas')">💵 Vendas</button>
-</div>
+<section id="fazerEncSec" class="hidden"><div class="card"><h2>Fazer Encomenda</h2><select id="eTipo"></select><input id="ePersonalizar" placeholder="Personalizar ex: sem cebola"><input id="eData" type="date"><input id="eHora" type="time"><select id="eModo"><option>Levantamento</option><option>Entrega</option></select><select id="eSinal"><option>Ainda não paguei</option><option>M-Pesa</option><option>Dinheiro</option></select><input id="eObs" placeholder="Observação"><button class="btn btn-green" onclick="addEnc()">Enviar Encomenda</button></div></section>
 
+<section id="minhasEncSec" class="hidden"><div class="card"><h2>Minhas Encomendas</h2><div id="listaMinhasEnc"></div></div></section>
+<section id="encomendasSec" class="hidden"><div class="card"><h2>Encomendas</h2><div id="listaEnc"></div></div></section>
+<section id="dividasSec" class="hidden"><div class="card"><h2>Dívidas</h2><div id="listaDividas"></div></div></section>
+<section id="pessoasSec" class="hidden"><div class="card"><h2>Pessoas</h2><div id="listaPessoas"></div></div></section>
+<section id="adminSec" class="hidden"><div class="card"><h2>Painel Admin</h2><div id="adminResumo"></div><div class="flex"><button class="btn" onclick="backup()">⬇️ Backup</button><button class="btn" onclick="exportExcel()">📊 Excel</button></div><div id="adminVendas"></div><div id="adminCompras"></div><div id="adminFluxo"></div></div></section>
+<section id="historicoSec" class="hidden"><div class="card"><h2>Histórico</h2><div id="listaHistorico"></div></div></section>
+<section id="sugestaoSec" class="hidden"><div class="card"><h2>Sugestão / Reclamação</h2><select id="sugTipo"><option>Sugestão</option><option>Reclamação</option><option>Elogio</option></select><input id="sugTexto" placeholder="Escreve aqui..."><button class="btn btn-dark" onclick="addSugestao()">Enviar</button></div><div class="card"><h3>Recebidas (Admin)</h3><div id="listaSugestoes"></div></div></section>
+<section id="perfilSec" class="hidden"><div class="card"><h2>Meu Perfil</h2><button class="btn btn-dark" onclick="abrirPerfil()">Editar Perfil</button><div style="margin-top:12px"><label>Senha antiga</label><input id="senhaAntiga" type="password"><label>Nova senha</label><input id="senhaNova" type="password"><button class="btn btn-gold" onclick="mudarSenha()">Trocar Senha</button></div></div></section>
+<div class="footer">TONGAS BBQ • Matola • Sabor que fica na memória</div>
+</main></div></div>
+
+<!-- MODAL PERFIL -->
+<div id="modalPerfil" class="modal hidden"><div class="box"><h3>Editar Perfil</h3><img id="perfilFotoPrev" style="width:80px;height:80px;border-radius:50%;object-fit:cover"><input type="file" accept="image/*" onchange="lerFotoPerfil(event)"><input id="perfilNome" placeholder="Nome"><input id="perfilBairro" placeholder="Bairro"><input id="perfilEndereco" placeholder="Endereço"><input id="perfilEmail" placeholder="Email"><div class="flex"><button class="btn btn-dark" onclick="salvarPerfil()">Guardar</button><button class="btn" onclick="fecharPerfil()">Fechar</button></div></div></div>
+<script src="/static/app.js"></script>
 <script>
-let tipoLogin='Cliente'; let meuUser=null;
-function getToken(){return localStorage.getItem('token')}
-function headers(){return {'Content-Type':'application/json','Authorization':'Bearer '+getToken()}}
-function setTipoLogin(t,el){tipoLogin=t;document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));el.classList.add('active');document.getElementById('authTitle').innerText='Entrar - '+t+' - TONGAS BBQ';}
-function mostrarRegisto(){document.getElementById('loginBox').classList.add('hidden');document.getElementById('regBox').classList.remove('hidden')}
-function mostrarLogin(){document.getElementById('loginBox').classList.remove('hidden');document.getElementById('regBox').classList.add('hidden')}
-async function fazerLogin(){let res=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({telefone:document.getElementById('loginTel').value,password:document.getElementById('loginPass').value,tipo_login:tipoLogin})});let d=await res.json();if(!res.ok){alert(d.detail||'Erro');return}localStorage.setItem('token',d.token);iniciarApp()}
-async function fazerRegisto(){let body={nome:document.getElementById('regNome').value,telefone:document.getElementById('regTel').value,idade:document.getElementById('regIdade').value,bairro:document.getElementById('regBairro').value,endereco:document.getElementById('regEndereco').value,email:document.getElementById('regEmail').value,password:document.getElementById('regPass').value};let res=await fetch('/api/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});let d=await res.json();if(!res.ok){alert(d.detail||'Erro');return}localStorage.setItem('token',d.token);alert('Conta Cliente criada! Bem-vindo à TONGAS BBQ');iniciarApp()}
-function sair(){localStorage.removeItem('token');location.reload()}
-async function iniciarApp(){if(!getToken())return;let res=await fetch('/api/me',{headers:{'Authorization':'Bearer '+getToken()}});if(!res.ok){localStorage.removeItem('token');return}meuUser=await res.json();document.getElementById('authPage').classList.add('hidden');document.getElementById('appPage').classList.remove('hidden');document.getElementById('bottomNav').classList.remove('hidden');document.getElementById('userNome').innerText='Olá, '+meuUser.nome;document.getElementById('userTipo').innerText=meuUser.tipo;document.getElementById('userPontos').innerText=meuUser.pontos||0;document.getElementById('perNome').value=meuUser.nome||'';document.getElementById('perBairro').value=meuUser.bairro||'';document.getElementById('perEndereco').value=meuUser.endereco||'';document.getElementById('perEmail').value=meuUser.email||'';if(meuUser.is_admin){document.getElementById('navAdmin').classList.remove('hidden');document.getElementById('navVendas').classList.remove('hidden');carregarAdmin();carregarPessoas()}if(meuUser.tipo=='Funcionário'){document.getElementById('navVendas').classList.remove('hidden')}carregarProdutos();carregarEncomendas();carregarHistorico()}
-function showPage(p){['Menu','Encomendas','Historico','Perfil','Admin','Vendas'].forEach(x=>document.getElementById('page'+x).classList.add('hidden'));document.getElementById('page'+p).classList.remove('hidden');if(p=='Encomendas')carregarEncomendas();if(p=='Admin')carregarAdmin()}
-async function carregarProdutos(){let res=await fetch('/api/products',{headers:{'Authorization':'Bearer '+getToken()}});let prods=await res.json();let q=(document.getElementById('pesquisa').value||'').toLowerCase();let html='';let sel='';prods.filter(p=>p.nome.toLowerCase().includes(q)).forEach(p=>{html+=`<div class="prod"><img src="${p.foto||'https://via.placeholder.com/70'}"><div style="flex:1"><b>${p.nome}</b> <span class="badge">${p.categoria}</span><br><span class="small">${p.descricao||''}</span><br><b>${p.preco} MT</b> • Stock: ${p.stock}</div><button onclick="comprarRapido(${p.id},'${p.nome}')" style="background:#ff6b00;color:white;border:none;padding:10px;border-radius:10px">Comprar</button></div>`;sel+=`<option value="${p.id}">${p.nome} - ${p.preco} MT</option>`});document.getElementById('listaProdutos').innerHTML=html||'Sem produtos';document.getElementById('vProduto').innerHTML=sel}
-async function comprarRapido(id,nome){document.getElementById('vCliente').value=meuUser.nome;document.getElementById('vTel').value=meuUser.telefone;document.getElementById('vProduto').value=id;document.getElementById('vQtd').value=1;showPage('Vendas');alert('Produto '+nome+' selecionado. Carrega em REGISTAR VENDA')}
-async function fazerVenda(){let body={produto_id:document.getElementById('vProduto').value,qtd:document.getElementById('vQtd').value,cliente:document.getElementById('vCliente').value,cliente_tel:document.getElementById('vTel').value,pagamento:document.getElementById('vPag').value};let res=await fetch('/api/vendas',{method:'POST',headers:headers(),body:JSON.stringify(body)});let d=await res.json();if(!res.ok){alert('Erro');return}alert('Venda registada! Total: '+d.total+' MT. Admin recebeu no WhatsApp.');if(d.whatsapp_link)window.open(d.whatsapp_link,'_blank');carregarProdutos()}
-async function fazerEncomenda(){let body={tipo:document.getElementById('encTipo').value,personalizacao:document.getElementById('encPers').value,data_entrega:document.getElementById('encData').value,hora_entrega:document.getElementById('encHora').value,modo:document.getElementById('encModo').value,sinal:document.getElementById('encSinal').value,obs:document.getElementById('encObs').value};let res=await fetch('/api/encomendas',{method:'POST',headers:headers(),body:JSON.stringify(body)});let d=await res.json();alert('Encomenda enviada! TONGAS BBQ já recebeu no WhatsApp 870 519 570.');if(d.whatsapp_link)window.open(d.whatsapp_link,'_blank');carregarEncomendas()}
-async function carregarEncomendas(){let res=await fetch('/api/encomendas',{headers:{'Authorization':'Bearer '+getToken()}});let list=await res.json();let html=list.map(e=>`<div class="card"><b>${e.tipo}</b> - ${e.estado}<br><span class="small">Cliente: ${e.cliente} | ${e.data_entrega} às ${e.hora_entrega} | ${e.modo} | Sinal: ${e.sinal}</span><br>${e.personalizacao||''} ${e.obs||''}</div>`).join('');document.getElementById('listaEncomendas').innerHTML=html||'Sem encomendas';if(meuUser&&meuUser.is_admin)document.getElementById('listaEncomendasAdmin').innerHTML=html||'Sem encomendas'}
-async function carregarHistorico(){let res=await fetch('/api/meu-historico',{headers:{'Authorization':'Bearer '+getToken()}});let list=await res.json();document.getElementById('listaHistorico').innerHTML=list.map(h=>`<div class="card">${h.data} - ${h.produto} x${h.qtd} = ${h.total} MT - ${h.pagamento} (${h.estado})</div>`).join('')||'Sem histórico'}
-async function salvarPerfil(){await fetch('/api/me',{method:'PUT',headers:headers(),body:JSON.stringify({nome:document.getElementById('perNome').value,bairro:document.getElementById('perBairro').value,endereco:document.getElementById('perEndereco').value,email:document.getElementById('perEmail').value})});alert('Perfil salvo!')}
-async function mudarSenha(){let res=await fetch('/api/me/senha',{method:'POST',headers:headers(),body:JSON.stringify({antiga:document.getElementById('senhaAntiga').value,nova:document.getElementById('senhaNova').value})});let d=await res.json();alert(res.ok?'Senha mudada!':d.detail)}
-async function enviarSugestao(){await fetch('/api/sugestoes',{method:'POST',headers:headers(),body:JSON.stringify({tipo:document.getElementById('sugTipo').value,texto:document.getElementById('sugTexto').value})});alert('Obrigado pela sugestão!')}
-async function addProduto(){await fetch('/api/products',{method:'POST',headers:headers(),body:JSON.stringify({nome:document.getElementById('pNome').value,categoria:document.getElementById('pCat').value,preco:document.getElementById('pPreco').value,custo:document.getElementById('pCusto').value,stock:document.getElementById('pStock').value,foto:document.getElementById('pFoto').value,descricao:document.getElementById('pDesc').value})});alert('Produto adicionado!');carregarProdutos()}
-async function criarFuncionario(){let body={nome:document.getElementById('fNome').value,telefone:document.getElementById('fTel').value,idade:document.getElementById('fIdade').value,email:document.getElementById('fEmail').value,password:document.getElementById('fPass').value,tipo:'Funcionário'};let res=await fetch('/api/pessoas',{method:'POST',headers:headers(),body:JSON.stringify(body)});let d=await res.json();if(!res.ok){alert(d.detail);return}alert('Funcionário criado! Ele entra na aba 2. FUNCIONÁRIO');carregarPessoas()}
-async function carregarPessoas(){let res=await fetch('/api/pessoas',{headers:{'Authorization':'Bearer '+getToken()}});if(!res.ok)return;let list=await res.json();document.getElementById('listaPessoas').innerHTML=list.map(p=>`<div style="display:flex;justify-content:space-between;background:#2a2a2a;padding:10px;border-radius:10px;margin:5px 0"><span>${p.nome} - ${p.tipo} - ${p.telefone}</span></div>`).join('')}
-async function carregarAdmin(){let res=await fetch('/api/admin/painel',{headers:{'Authorization':'Bearer '+getToken()}});if(!res.ok)return;let d=await res.json();document.getElementById('painelAdmin').innerHTML=`<b>Total Vendas:</b> ${d.resumo.total_vendas} MT<br><b>Lucro:</b> ${d.resumo.lucro_liquido_final} MT<br><b>Dívidas:</b> ${d.resumo.dividas} MT<br><b>WhatsApp Admin:</b> 870 519 570`}
-iniciarApp();
+// === TONGAS FINAL - Cliente livre, Funcionario com codigo 010225 ===
+let papelAtual = 'admin';
+const COD_FUNC = '010225';
+function setRole(papel, btn){
+  papelAtual = papel;
+  document.body.setAttribute('data-role', papel);
+  document.querySelectorAll('#tabsRole button').forEach(b=>b.classList.remove('on'));
+  if(btn) btn.classList.add('on');
+  let mapa = {admin:'Admin', funcionario:'Funcionário', cliente:'Cliente'};
+  let sel = document.getElementById('rTipo');
+  if(sel) sel.value = mapa[papel] || 'Cliente';
+  let c1 = document.getElementById('rCodigo');
+  let c2 = document.getElementById('loginCodigo');
+  if(c1) c1.style.display = papel==='funcionario' ? 'block' : 'none';
+  if(c2) c2.style.display = papel==='funcionario' ? 'block' : 'none';
+  let dica = document.getElementById('dicaPapel');
+  if(dica){
+    if(papel==='cliente') dica.innerHTML = 'A entrar como: <b>Cliente</b> - So preencher e entrar - Teste: 840000000 / 1234';
+    if(papel==='funcionario') dica.innerHTML = 'A entrar como: <b>Funcionário</b> - Codigo: <b>010225</b> - Teste: 800000000 / 1234 / 010225';
+    if(papel==='admin') dica.innerHTML = 'A entrar como: <b>Admin</b> - Teste: 820000000 / 1234';
+  }
+  ['authMsg','authMsg2'].forEach(id=>{let e=document.getElementById(id); if(e) e.textContent='';});
+}
+function modo(m, btn){
+  document.querySelectorAll('#tabsModo button').forEach(b=>b.classList.remove('on'));
+  if(btn) btn.classList.add('on');
+  document.getElementById('boxLogin').classList.toggle('hidden', m!=='login');
+  document.getElementById('boxCriar').classList.toggle('hidden', m!=='criar');
+  if(m==='criar') setRole(papelAtual, document.querySelector('#tabsRole .on'));
+}
+function verSenha(id){ let i=document.getElementById(id); if(i) i.type = i.type==='password'?'text':'password'; }
+const _loginOrig = window.login;
+window.login = async function(){
+  if(papelAtual==='funcionario'){
+    let cod = document.getElementById('loginCodigo')?.value.trim();
+    if(cod !== COD_FUNC){
+      let m=document.getElementById('authMsg');
+      m.textContent = 'Codigo de Funcionario errado! Tem que ser 010225';
+      m.style.color='red';
+      return;
+    }
+  }
+  document.body.setAttribute('data-role', papelAtual);
+  if(typeof _loginOrig === 'function') return _loginOrig();
+};
+const _regOrig = window.registar;
+window.registar = async function(){
+  let mapa = {admin:'Admin', funcionario:'Funcionário', cliente:'Cliente'};
+  let sel = document.getElementById('rTipo');
+  if(sel) sel.value = mapa[papelAtual];
+  if(papelAtual==='cliente'){
+    if(!document.getElementById('rNome').value || !document.getElementById('rTel').value || !document.getElementById('rSenha').value){
+      document.getElementById('authMsg2').textContent = 'Cliente: preenche so Nome, Telefone e Senha';
+      return;
+    }
+  }
+  if(papelAtual==='funcionario'){
+    let cod = document.getElementById('rCodigo')?.value.trim();
+    if(cod !== COD_FUNC){
+      let m=document.getElementById('authMsg2');
+      m.textContent = 'Funcionario: codigo errado! Usa 010225';
+      m.style.color='red';
+      return;
+    }
+  }
+  if(typeof _regOrig === 'function') return _regOrig();
+};
+let dh=document.getElementById('dataHoje');
+if(dh) dh.textContent = new Date().toLocaleDateString('pt-MZ',{weekday:'long', day:'numeric', month:'long', year:'numeric'});
 </script>
-</body>
-</html>
+</body></html>
