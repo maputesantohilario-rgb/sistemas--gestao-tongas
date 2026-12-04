@@ -1,268 +1,492 @@
-from fastapi import FastAPI, Request, Header
-from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
+import os, re, io
+from datetime import date, datetime, timedelta, timezone
+from urllib.parse import quote
+from dotenv import load_dotenv
+load_dotenv()
+from fastapi import FastAPI, Depends, HTTPException
+from fastapi.responses import HTMLResponse, Response, StreamingResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
-import sqlite3, os, hashlib, csv, io
-from datetime import datetime, timedelta
+from fastapi.security import OAuth2PasswordBearer
+from fastapi.middleware.cors import CORSMiddleware
+from jose import jwt
+import bcrypt
+from pydantic import BaseModel, field_validator
+from sqlalchemy import create_engine, String, Integer, DateTime, Text, Boolean, Float
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker, Session
+from fpdf import FPDF
+import openpyxl
 
-app = FastAPI()
-BASE_DIR = os.path.dirname(os.path.abspath(_file_))
-DB = os.path.join(BASE_DIR, "tongas.db")
-os.makedirs(os.path.join(BASE_DIR, "static"), exist_ok=True)
-app.mount("/static", StaticFiles(directory=os.path.join(BASE_DIR, "static")), name="static")
+SECRET = os.getenv("SECRET_KEY", "TONGAS_LANCHONETE_2026")
+DBURL = os.getenv("DATABASE_URL", "sqlite:///./tongas.db")
+if DBURL.startswith("postgres://"): DBURL = DBURL.replace("postgres://", "postgresql://", 1)
+engine = create_engine(DBURL, connect_args={"check_same_thread": False} if DBURL.startswith("sqlite") else {}, pool_pre_ping=True)
+SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
-SECRET = "tonga-segredo-123"
+# CORREÇÃO: cria static ANTES do mount, senão crasha
+os.makedirs("static", exist_ok=True)
+os.makedirs("static/imagem", exist_ok=True)
 
-def conn_db():
-    c = sqlite3.connect(DB)
-    c.row_factory = sqlite3.Row
-    return c
+class Pwd:
+    def hash(self, p): return bcrypt.hashpw(p.encode(), bcrypt.gensalt()).decode()
+    def verify(self, p, h):
+        try: return bcrypt.checkpw(p.encode(), h.encode())
+        except: return False
+pwd = Pwd()
+def agora(): return datetime.now(timezone.utc)
+class Base(DeclarativeBase): pass
 
-def hash_pw(p): return hashlib.sha256((str(p)+SECRET).encode()).hexdigest()
-def make_token(uid): return f"{uid}.{hashlib.sha256((str(uid)+SECRET).encode()).hexdigest()[:20]}"
-def get_user_from_token(auth: str = ""):
-    if not auth or not auth.startswith("Bearer "): return None
-    tok = auth[7:]
-    try: uid = int(tok.split(".")[0])
-    except: return None
-    if make_token(uid) != tok: return None
-    c = conn_db(); r = c.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone(); c.close()
-    return dict(r) if r else None
+class User(Base):
+    __tablename__ = "users"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    nome: Mapped[str] = mapped_column(String(120))
+    telefone: Mapped[str] = mapped_column(String(30), unique=True, index=True)
+    idade: Mapped[int] = mapped_column(Integer, default=18)
+    email: Mapped[str] = mapped_column(String(180), default="")
+    foto: Mapped[str] = mapped_column(Text, default="")
+    pais: Mapped[str] = mapped_column(String(60), default="Moçambique")
+    bairro: Mapped[str] = mapped_column(String(80), default="Matola")
+    endereco: Mapped[str] = mapped_column(String(180), default="")
+    tipo: Mapped[str] = mapped_column(String(30), default="Cliente")
+    password_hash: Mapped[str] = mapped_column(String(255))
+    is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    pontos: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=agora)
 
-def init_db():
-    c = conn_db(); cur = c.cursor()
-    cur.execute("CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT, telefone TEXT UNIQUE, idade INTEGER, email TEXT, foto TEXT, pais TEXT, bairro TEXT, endereco TEXT, tipo TEXT, password TEXT, pontos INTEGER DEFAULT 0, active INTEGER DEFAULT 1, is_admin INTEGER DEFAULT 0)")
-    cur.execute("CREATE TABLE IF NOT EXISTS products (id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT, categoria TEXT, preco REAL, custo REAL DEFAULT 0, stock INTEGER DEFAULT 0, stock_minimo INTEGER DEFAULT 5, foto TEXT, descricao TEXT)")
-    cur.execute("CREATE TABLE IF NOT EXISTS vendas (id INTEGER PRIMARY KEY AUTOINCREMENT, produto TEXT, produto_id INTEGER, qtd INTEGER DEFAULT 1, total REAL, cliente TEXT, cliente_tel TEXT, pagamento TEXT, data_pagamento TEXT, data TEXT, estado TEXT DEFAULT 'Pago', quem TEXT)")
-    cur.execute("CREATE TABLE IF NOT EXISTS encomendas (id INTEGER PRIMARY KEY AUTOINCREMENT, cliente TEXT, telefone TEXT, tipo TEXT, personalizacao TEXT, data_entrega TEXT, hora_entrega TEXT, modo TEXT, sinal TEXT, obs TEXT, estado TEXT DEFAULT 'Pendente', preco REAL DEFAULT 0, whatsapp_link TEXT, data TEXT)")
-    cur.execute("CREATE TABLE IF NOT EXISTS fornecedores (id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT, telefone TEXT, produto TEXT, preco REAL, localizacao TEXT)")
-    cur.execute("CREATE TABLE IF NOT EXISTS compras (id INTEGER PRIMARY KEY AUTOINCREMENT, fornecedor TEXT, fornecedor_id INTEGER, produto TEXT, qtd INTEGER, total REAL, pagamento TEXT, data TEXT)")
-    cur.execute("CREATE TABLE IF NOT EXISTS despesas (id INTEGER PRIMARY KEY AUTOINCREMENT, descricao TEXT, valor REAL, categoria TEXT, data TEXT)")
-    cur.execute("CREATE TABLE IF NOT EXISTS producao (id INTEGER PRIMARY KEY AUTOINCREMENT, produto TEXT, produto_id INTEGER, qtd INTEGER, obs TEXT, data TEXT)")
-    cur.execute("CREATE TABLE IF NOT EXISTS sugestoes (id INTEGER PRIMARY KEY AUTOINCREMENT, cliente TEXT, tipo TEXT, texto TEXT, data TEXT)")
-    cur.execute("CREATE TABLE IF NOT EXISTS logs (id INTEGER PRIMARY KEY AUTOINCREMENT, quem TEXT, acao TEXT, detalhe TEXT, data TEXT)")
-    if cur.execute("SELECT COUNT(*) FROM users").fetchone()[0]==0:
-        cur.execute("INSERT INTO users (nome,telefone,idade,email,tipo,password,pontos,is_admin) VALUES (?,?,?,?,?,?,?,?)", ("Admin Tongas","900000000",30,"admin@tongas.co.mz","Admin",hash_pw("admin123"),0,1))
-        cur.execute("INSERT INTO users (nome,telefone,idade,email,tipo,password,pontos) VALUES (?,?,?,?,?,?,?)", ("Felix","800000000",25,"felix@tongas.co.mz","Funcionário",hash_pw("1234"),0))
-        cur.execute("INSERT INTO users (nome,telefone,idade,email,tipo,password,pontos) VALUES (?,?,?,?,?,?,?)", ("Cliente Teste","840000000",22,"cliente@tongas.co.mz","Cliente",hash_pw("1234"),10))
-    if cur.execute("SELECT COUNT(*) FROM products").fetchone()[0]==0:
-        for p in [("Burger Classico","Burgers",150,80,20,"Burger com queijo",""),("Pizza Margherita","Pizzas",350,150,10,"Molho e queijo",""),("Sumo Natural","Bebidas",80,30,30,"Laranja natural","")]:
-            cur.execute("INSERT INTO products (nome,categoria,preco,custo,stock,descricao,foto) VALUES (?,?,?,?,?,?,?)", p)
-    c.commit(); c.close()
-init_db()
+class Product(Base):
+    __tablename__ = "products"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    nome: Mapped[str] = mapped_column(String(120))
+    categoria: Mapped[str] = mapped_column(String(60), default="Lanches")
+    preco: Mapped[float] = mapped_column(Float, default=0)
+    custo: Mapped[float] = mapped_column(Float, default=0)
+    stock: Mapped[int] = mapped_column(Integer, default=0)
+    stock_minimo: Mapped[int] = mapped_column(Integer, default=5)
+    foto: Mapped[str] = mapped_column(Text, default="")
+    descricao: Mapped[str] = mapped_column(Text, default="")
+    updated_by: Mapped[str] = mapped_column(String(120), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=agora)
 
-def log(quem,acao,detalhe):
-    c=conn_db(); c.execute("INSERT INTO logs (quem,acao,detalhe,data) VALUES (?,?,?,?)",(quem,acao,detalhe,datetime.now().strftime("%d/%m %H:%M"))); c.commit(); c.close()
+class Venda(Base):
+    __tablename__ = "vendas"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    cliente: Mapped[str] = mapped_column(String(120), default="Cliente Balcão")
+    cliente_tel: Mapped[str] = mapped_column(String(30), default="")
+    vendedor: Mapped[str] = mapped_column(String(120), default="")
+    produto: Mapped[str] = mapped_column(String(120))
+    qtd: Mapped[int] = mapped_column(Integer, default=1)
+    total: Mapped[float] = mapped_column(Float, default=0)
+    custo_total: Mapped[float] = mapped_column(Float, default=0)
+    lucro: Mapped[float] = mapped_column(Float, default=0)
+    pagamento: Mapped[str] = mapped_column(String(40), default="M-Pesa")
+    estado: Mapped[str] = mapped_column(String(30), default="Pago")
+    data_pagamento: Mapped[str] = mapped_column(String(20), default="")
+    whatsapp_link: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=agora)
+
+class Despesa(Base):
+    __tablename__ = "despesas"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    descricao: Mapped[str] = mapped_column(String(180))
+    valor: Mapped[float] = mapped_column(Float, default=0)
+    categoria: Mapped[str] = mapped_column(String(60), default="Geral")
+    criado_por: Mapped[str] = mapped_column(String(120), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=agora)
+
+class Compra(Base):
+    __tablename__ = "compras"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    fornecedor: Mapped[str] = mapped_column(String(120))
+    produto: Mapped[str] = mapped_column(String(120))
+    qtd: Mapped[int] = mapped_column(Integer, default=1)
+    preco_unitario: Mapped[float] = mapped_column(Float, default=0)
+    total: Mapped[float] = mapped_column(Float, default=0)
+    pagamento: Mapped[str] = mapped_column(String(40), default="Dinheiro")
+    comprado_por: Mapped[str] = mapped_column(String(120), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=agora)
+
+class Fornecedor(Base):
+    __tablename__ = "fornecedores"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    nome: Mapped[str] = mapped_column(String(120))
+    telefone: Mapped[str] = mapped_column(String(30), default="")
+    produto: Mapped[str] = mapped_column(String(120), default="")
+    preco: Mapped[float] = mapped_column(Float, default=0)
+    localizacao: Mapped[str] = mapped_column(String(120), default="")
+
+class Encomenda(Base):
+    __tablename__ = "encomendas"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    cliente: Mapped[str] = mapped_column(String(120))
+    telefone: Mapped[str] = mapped_column(String(30), default="")
+    tipo: Mapped[str] = mapped_column(String(120))
+    personalizacao: Mapped[str] = mapped_column(Text, default="")
+    data_entrega: Mapped[str] = mapped_column(String(20), default="")
+    hora_entrega: Mapped[str] = mapped_column(String(20), default="")
+    modo: Mapped[str] = mapped_column(String(30), default="Levantamento")
+    preco: Mapped[float] = mapped_column(Float, default=0)
+    sinal: Mapped[str] = mapped_column(String(60), default="Ainda não paguei")
+    obs: Mapped[str] = mapped_column(Text, default="")
+    estado: Mapped[str] = mapped_column(String(30), default="Recebida")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=agora)
+
+class Log(Base):
+    __tablename__ = "logs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    quem: Mapped[str] = mapped_column(String(120), default="")
+    tipo: Mapped[str] = mapped_column(String(30), default="")
+    acao: Mapped[str] = mapped_column(String(80))
+    detalhe: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=agora)
+
+class Sugestao(Base):
+    __tablename__ = "sugestoes"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    cliente: Mapped[str] = mapped_column(String(120), default="")
+    texto: Mapped[str] = mapped_column(Text, default="")
+    tipo: Mapped[str] = mapped_column(String(30), default="Sugestão")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=agora)
+
+Base.metadata.create_all(engine)
+def dbdep():
+    d = SessionLocal()
+    try: yield d
+    finally: d.close()
+def log_action(d, quem, tipo, acao, detalhe=""):
+    try: d.add(Log(quem=quem, tipo=tipo, acao=acao, detalhe=detalhe[:600])); d.commit()
+    except Exception: d.rollback()
+def make_token(u): return jwt.encode({"sub": str(u.id), "exp": datetime.now(timezone.utc) + timedelta(hours=24)}, SECRET, algorithm="HS256")
+def clean_tel(tel): return re.sub(r"\D", "", tel or "")
+def normalizar_tipo(tipo):
+    t = (tipo or "Cliente").strip().lower()
+    if "funcion" in t: return "Funcionário"
+    if "admin" in t: return "Admin"
+    return "Cliente"
+def is_funcionario(u): return u.is_admin or normalizar_tipo(u.tipo) == "Funcionário" or normalizar_tipo(u.tipo) == "Admin"
+def is_admin_user(u): return u.is_admin or normalizar_tipo(u.tipo) == "Admin"
+def whatsapp_link(tel, msg):
+    tel = clean_tel(tel)
+    if not tel: return ""
+    if tel.startswith("0"): tel = "258" + tel[1:]
+    if not tel.startswith("258"): tel = "258" + tel
+    return f"https://wa.me/{tel}?text={quote(msg)}"
+
+def init_data():
+    d = SessionLocal()
+    try:
+        if not d.query(User).filter_by(telefone="840000000").first():
+            d.add(User(nome="Tongas", telefone="840000000", idade=18, email="tongas@lanchonete.co.mz", pais="Moçambique", bairro="Matola", tipo="Admin", password_hash=pwd.hash(os.getenv("ADMIN_PASSWORD", "Tongas12345")), is_admin=True)); d.commit()
+        if d.query(Product).count() == 0:
+            dados = [("Água","Bebidas",30,15,100,"/static/imagem/agua.jpg","Água mineral fresca"),("Batatas Fritas","Lanches",150,70,40,"/static/imagem/batatas.jpg","Batatas crocantes"),("Batido Pulso Runner","Batidos",250,120,25,"/static/imagem/batidos-pulso-runner.jpg","Batido energético"),("Sumo Cappy","Bebidas",120,60,40,"/static/imagem/CAPPY.jpg","Sumo Cappy"),("Hambúrguer","Lanches",350,180,30,"/static/imagem/hamburguer.jpg","Hambúrguer da casa"),("Coca-Cola Lata","Bebidas",100,55,60,"/static/imagem/lat.jpg","Coca-Cola gelada"),("Sumo Natural","Bebidas",150,70,30,"/static/imagem/natural.jpg","Sumo natural do dia"),("Prego","Lanches",280,140,25,"/static/imagem/prego.jpg","Prego no pão"),("Sanduíche / Sando","Lanches",200,100,30,"/static/imagem/sando.jpg","Sando fresco"),("Sumo","Bebidas",90,40,40,"/static/imagem/sumo.jpg","Sumo fresco")]
+            for p in dados: d.add(Product(nome=p[0], categoria=p[1], preco=p[2], custo=p[3], stock=p[4], foto=p[5], descricao=p[6]))
+            d.commit()
+        for p in d.query(Product).all():
+            if p.foto.endswith(".avif"): p.foto = p.foto.replace(".avif", ".jpg")
+            if p.nome == "Bolo de Aniversário": p.nome = "Sumo"; p.preco = 90; p.foto = "/static/imagem/sumo.jpg"; p.categoria = "Bebidas"
+        d.commit()
+        if d.query(Fornecedor).count() == 0:
+            for f in [("Coca-Cola Matola","841234567","Coca-Cola Lata",55,"Matola"),("Pão Matola","849876543","Pão Hambúrguer",40,"Matola"),("Frutas Maputo","842222333","Fruta p/ Sumo",70,"Maputo")]: d.add(Fornecedor(nome=f[0], telefone=f[1], produto=f[2], preco=f[3], localizacao=f[4]))
+            d.commit()
+    finally: d.close()
+init_data()
+
+oauth = OAuth2PasswordBearer(tokenUrl="/api/login")
+def current_user(tok: str = Depends(oauth), d: Session = Depends(dbdep)):
+    try: uid = int(jwt.decode(tok, SECRET, algorithms=["HS256"])["sub"])
+    except Exception: raise HTTPException(401, "Sessão inválida.")
+    u = d.get(User, uid)
+    if not u or not u.is_active: raise HTTPException(401, "Conta indisponível.")
+    return u
+def admin_only(u: User = Depends(current_user)):
+    if not is_admin_user(u): raise HTTPException(403, "Só Admin.")
+    return u
+def funcionario_only(u: User = Depends(current_user)):
+    if not is_funcionario(u): raise HTTPException(403, "Só Funcionário / Admin.")
+    return u
+
+app = FastAPI(title="TONGAS V3")
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
+app.mount("/static", StaticFiles(directory="static"), name="static")
+
+def _index_html():
+    try: return open("static/index.html", encoding="utf-8").read()
+    except FileNotFoundError: return "<h1>Tongas - Falta o ficheiro static/index.html</h1>"
 
 @app.get("/", response_class=HTMLResponse)
-async def home():
-    for p in [os.path.join(BASE_DIR,"templates","index.html"), os.path.join(BASE_DIR,"index.html"), os.path.join(BASE_DIR,"static","index.html")]:
-        if os.path.exists(p): return FileResponse(p)
-    return HTMLResponse("<h1>Tongas - falta templates/index.html</h1>")
+def home(): return _index_html()
+@app.get("/dashboard", response_class=HTMLResponse)
+def dashboard_page(): return _index_html()
+@app.get("/login", response_class=HTMLResponse)
+def login_page(): return RedirectResponse(url="/")
+@app.get("/api/health")
+def health(): return {"status": "ok", "app": "TONGAS V3"}
 
-@app.post("/api/login")
-async def login(req: Request):
-    d=await req.json(); c=conn_db(); u=c.execute("SELECT * FROM users WHERE telefone=?",(str(d.get("telefone")),)).fetchone(); c.close()
-    if not u or u["password"]!=hash_pw(d.get("password")): return JSONResponse({"detail":"Telefone ou senha incorreta"},status_code=401)
-    if u["active"]==0: return JSONResponse({"detail":"Conta desativada"},status_code=403)
-    return {"token":make_token(u["id"])}
+class Register(BaseModel):
+    nome: str; telefone: str; idade: int = 18; email: str = ""; foto: str = ""; pais: str = "Moçambique"; bairro: str = "Matola"; endereco: str = ""; tipo: str = "Cliente"; password: str
+    @field_validator("nome")
+    @classmethod
+    def nome_ok(cls, v):
+        if not v or len(v.strip()) < 2: raise ValueError("Nome muito curto")
+        return v.strip()
+    @field_validator("password")
+    @classmethod
+    def senha_ok(cls, v):
+        if len(v) < 4: raise ValueError("Senha curta, usa 4+ caracteres.")
+        return v
+class Login(BaseModel): telefone: str; password: str
+class ProdIn(BaseModel):
+    nome: str; categoria: str = "Lanches"; preco: float = 0; custo: float = 0; stock: int = 0; stock_minimo: int = 5; foto: str = ""; descricao: str = ""
+    @field_validator("preco", "custo", "stock")
+    @classmethod
+    def nao_negativo(cls, v):
+        if v < 0: raise ValueError("Valor não pode ser negativo")
+        return v
+class FornIn(BaseModel): nome: str; telefone: str = ""; produto: str = ""; preco: float = 0; localizacao: str = ""
+class CompraIn(BaseModel):
+    fornecedor_id: int; produto: str; qtd: int = 1; preco_unitario: float = 0; pagamento: str = "Dinheiro"
+    @field_validator("qtd")
+    @classmethod
+    def qtd_ok(cls, v):
+        if v <= 0: raise ValueError("Quantidade tem de ser 1 ou mais")
+        return v
+class VendaIn(BaseModel):
+    produto_id: int; qtd: int = 1; cliente: str = "Cliente Balcão"; cliente_tel: str = ""; pagamento: str = "M-Pesa"; data_pagamento: str = ""
+    @field_validator("qtd")
+    @classmethod
+    def qtd_ok(cls, v):
+        if v <= 0: raise ValueError("Quantidade tem de ser 1 ou mais")
+        return v
+class DespesaIn(BaseModel):
+    descricao: str; valor: float; categoria: str = "Geral"
+    @field_validator("valor")
+    @classmethod
+    def valor_ok(cls, v):
+        if v <= 0: raise ValueError("Valor tem de ser maior que 0")
+        return v
+class EncIn(BaseModel): cliente: str; telefone: str = ""; tipo: str = "Hambúrguer"; personalizacao: str = ""; data_entrega: str = ""; hora_entrega: str = ""; modo: str = "Levantamento"; sinal: str = "Ainda não paguei"; obs: str = ""
+class SenhaIn(BaseModel): antiga: str; nova: str
+class PerfilIn(BaseModel): nome: str = ""; bairro: str = ""; endereco: str = ""; foto: str = ""; email: str = ""
+class SugestaoIn(BaseModel): texto: str; tipo: str = "Sugestão"
+class ProducaoIn(BaseModel):
+    produto_id: int; qtd: int = 1; obs: str = ""
+    @field_validator("qtd")
+    @classmethod
+    def qtd_ok(cls, v):
+        if v <= 0: raise ValueError("Quantidade tem de ser 1 ou mais")
+        return v
 
 @app.post("/api/register")
-async def register(req: Request):
-    d=await req.json(); c=conn_db()
-    try:
-        c.execute("INSERT INTO users (nome,telefone,idade,email,foto,pais,bairro,endereco,tipo,password,pontos,is_admin) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",(d.get("nome"),str(d.get("telefone")),int(d.get("idade") or 18),d.get("email",""),d.get("foto",""),d.get("pais","Moçambique"),d.get("bairro",""),d.get("endereco",""),d.get("tipo","Cliente"),hash_pw(d.get("password")),0,1 if d.get("tipo")=="Admin" else 0))
-        c.commit(); uid=c.execute("SELECT id FROM users WHERE telefone=?",(str(d.get("telefone")),)).fetchone()[0]
-    except Exception as e:
-        c.close(); return JSONResponse({"detail":"Telefone já existe"},status_code=400)
-    c.close(); return {"token":make_token(uid)}
+def register(x: Register, d: Session = Depends(dbdep)):
+    tel = clean_tel(x.telefone)
+    if len(tel) < 9: raise HTTPException(400, "Telefone inválido.")
+    existente = d.query(User).filter_by(telefone=tel).first()
+    if existente:
+        try: ok = pwd.verify(x.password, existente.password_hash)
+        except Exception: ok = False
+        if ok:
+            if not existente.is_active: raise HTTPException(403, "Conta bloqueada.")
+            return {"token": make_token(existente), "user": {"nome": existente.nome, "tipo": existente.tipo}}
+        raise HTTPException(409, "Este número já tem conta! Vai para ENTRAR.")
+    tipo_n = normalizar_tipo(x.tipo)
+    u = User(nome=x.nome.strip(), telefone=tel, idade=x.idade, email=x.email, foto=x.foto, pais=x.pais, bairro=x.bairro, endereco=x.endereco, tipo=tipo_n, password_hash=pwd.hash(x.password), is_admin=(tipo_n=="Admin"))
+    d.add(u); d.commit(); log_action(d, u.nome, u.tipo, "registo", f"{u.nome} - {tel}")
+    return {"token": make_token(u), "user": {"nome": u.nome, "tipo": u.tipo}}
+
+@app.post("/api/login")
+def login(x: Login, d: Session = Depends(dbdep)):
+    tel = clean_tel(x.telefone); u = d.query(User).filter_by(telefone=tel).first()
+    if not u: raise HTTPException(401, "Este número ainda não tem conta. Clica em Criar Conta.")
+    try: ok = pwd.verify(x.password, u.password_hash)
+    except Exception: ok = False
+    if not ok: raise HTTPException(401, "Telefone ou senha errada.")
+    if not u.is_active: raise HTTPException(403, "Conta bloqueada. Fala com o Admin.")
+    log_action(d, u.nome, u.tipo, "login", "Entrou")
+    return {"token": make_token(u), "user": {"nome": u.nome, "tipo": u.tipo, "is_admin": u.is_admin}}
 
 @app.get("/api/me")
-async def me(authorization: str = Header("")):
-    u=get_user_from_token(authorization)
-    if not u: return JSONResponse({"detail":"Não autorizado"},status_code=401)
-    u.pop("password",None); return u
-
+def me(u: User = Depends(current_user)): return {"id": u.id, "nome": u.nome, "telefone": u.telefone, "idade": u.idade, "email": u.email, "foto": u.foto, "pais": u.pais, "bairro": u.bairro, "endereco": u.endereco, "tipo": u.tipo, "is_admin": is_admin_user(u), "pontos": u.pontos}
 @app.put("/api/me")
-async def me_put(req: Request, authorization: str = Header("")):
-    u=get_user_from_token(authorization)
-    if not u: return JSONResponse({"detail":"Não autorizado"},status_code=401)
-    d=await req.json(); c=conn_db()
-    c.execute("UPDATE users SET nome=?, bairro=?, endereco=?, email=?, foto=COALESCE(NULLIF(?,''),foto) WHERE id=?",(d.get("nome",u["nome"]),d.get("bairro",u["bairro"]),d.get("endereco",u["endereco"]),d.get("email",u["email"]),d.get("foto",""),u["id"])); c.commit(); c.close(); return {"ok":True}
-
+def atualizar_meu_perfil(x: PerfilIn, u: User = Depends(current_user), d: Session = Depends(dbdep)):
+    if x.nome: u.nome = x.nome.strip()
+    if x.bairro: u.bairro = x.bairro
+    if x.endereco: u.endereco = x.endereco
+    if x.email: u.email = x.email
+    if x.foto: u.foto = x.foto
+    d.commit(); return {"ok": True, "msg": "Perfil atualizado!"}
 @app.post("/api/me/senha")
-async def me_senha(req: Request, authorization: str = Header("")):
-    u=get_user_from_token(authorization)
-    if not u: return JSONResponse({"detail":"Não autorizado"},status_code=401)
-    d=await req.json()
-    if hash_pw(d.get("antiga"))!=u["password"]: return JSONResponse({"detail":"Senha antiga errada"},status_code=400)
-    c=conn_db(); c.execute("UPDATE users SET password=? WHERE id=?",(hash_pw(d.get("nova")),u["id"])); c.commit(); c.close(); return {"ok":True}
-
-@app.get("/api/products")
-async def get_prods(authorization: str = Header("")):
-    c=conn_db(); r=[dict(x) for x in c.execute("SELECT * FROM products ORDER BY id DESC")]; c.close(); return r
-
-@app.post("/api/products")
-async def add_prod(req: Request, authorization: str = Header("")):
-    u=get_user_from_token(authorization)
-    if not u or not u["is_admin"]: return JSONResponse({"detail":"Só Admin"},status_code=403)
-    d=await req.json(); c=conn_db(); c.execute("INSERT INTO products (nome,categoria,preco,custo,stock,stock_minimo,foto,descricao) VALUES (?,?,?,?,?,?,?,?)",(d.get("nome"),d.get("categoria"),float(d.get("preco") or 0),float(d.get("custo") or 0),int(d.get("stock") or 0),5,d.get("foto",""),d.get("descricao",""))); c.commit(); c.close(); log(u["nome"],"Adicionou produto",d.get("nome","")); return {"ok":True}
-
-@app.put("/api/products/{pid}")
-async def upd_prod(pid:int, req: Request, authorization: str = Header("")):
-    u=get_user_from_token(authorization)
-    if not u or not u["is_admin"]: return JSONResponse({"detail":"Só Admin"},status_code=403)
-    d=await req.json(); c=conn_db(); c.execute("UPDATE products SET nome=?,categoria=?,preco=?,custo=?,stock=?,foto=COALESCE(NULLIF(?,''),foto),descricao=? WHERE id=?",(d.get("nome"),d.get("categoria"),float(d.get("preco") or 0),float(d.get("custo") or 0),int(d.get("stock") or 0),d.get("foto",""),d.get("descricao",""),pid)); c.commit(); c.close(); return {"ok":True}
-
-@app.delete("/api/products/{pid}")
-async def del_prod(pid:int, authorization: str = Header("")):
-    u=get_user_from_token(authorization)
-    if not u or not u["is_admin"]: return JSONResponse({"detail":"Só Admin"},status_code=403)
-    c=conn_db(); c.execute("DELETE FROM products WHERE id=?",(pid,)); c.commit(); c.close(); return {"ok":True}
-
-@app.get("/api/dashboard")
-async def dash(authorization: str = Header("")):
-    u=get_user_from_token(authorization)
-    if not u: return JSONResponse({"detail":"Não autorizado"},status_code=401)
-    c=conn_db(); vendas=c.execute("SELECT COALESCE(SUM(total),0) FROM vendas").fetchone()[0]; lucro=vendas - c.execute("SELECT COALESCE(SUM(total),0) FROM compras").fetchone()[0] - c.execute("SELECT COALESCE(SUM(valor),0) FROM despesas").fetchone()[0]; clientes=c.execute("SELECT COUNT(*) FROM users WHERE tipo='Cliente'").fetchone()[0]; dividas=c.execute("SELECT COALESCE(SUM(total),0) FROM vendas WHERE estado='Dívida'").fetchone()[0]; mv=[dict(x) for x in c.execute("SELECT produto, SUM(qtd) as qtd FROM vendas GROUP BY produto ORDER BY qtd DESC LIMIT 5")]; c.close()
-    graf=[{"label":(datetime.now()-timedelta(days=6-i)).strftime("%a"),"vendas":0} for i in range(7)]
-    return {"semana":{"vendas":vendas,"lucro":lucro},"totais":{"clientes":clientes,"dividas":dividas},"grafico":graf,"mais_vendidos":mv}
-
-@app.post("/api/vendas")
-async def venda(req: Request, authorization: str = Header("")):
-    u=get_user_from_token(authorization)
-    if not u: return JSONResponse({"detail":"Não autorizado"},status_code=401)
-    d=await req.json(); c=conn_db(); p=c.execute("SELECT * FROM products WHERE id=?",(int(d.get("produto_id")),)).fetchone()
-    if not p: c.close(); return JSONResponse({"detail":"Produto não encontrado"},status_code=404)
-    qtd=int(d.get("qtd") or 1); total=p["preco"]*qtd; estado="Dívida" if d.get("pagamento")=="Dívida" else "Pago"
-    c.execute("INSERT INTO vendas (produto,produto_id,qtd,total,cliente,cliente_tel,pagamento,data_pagamento,data,estado,quem) VALUES (?,?,?,?,?,?,?,?,?,?,?)",(p["nome"],p["id"],qtd,total,d.get("cliente","Cliente Balcão"),d.get("cliente_tel",""),d.get("pagamento","Dinheiro"),d.get("data_pagamento",""),datetime.now().strftime("%d/%m %H:%M"),estado,u["nome"]))
-    c.execute("UPDATE products SET stock=stock-? WHERE id=?",(qtd,p["id"]))
-    vid=c.execute("SELECT MAX(id) FROM vendas").fetchone()[0]; c.commit(); c.close(); log(u["nome"],"Venda",f"{p['nome']} x{qtd} = {total} MT")
-    return {"total":total,"whatsapp_link":f"https://wa.me/258{d.get('cliente_tel','')}?text=Obrigado pela compra! Total {total} MT","id":vid}
-
-@app.post("/api/vendas/{vid}/pagar")
-async def pagar(vid:int, authorization: str = Header("")):
-    u=get_user_from_token(authorization)
-    if not u or not u["is_admin"]: return JSONResponse({"detail":"Só Admin"},status_code=403)
-    c=conn_db(); c.execute("UPDATE vendas SET estado='Pago' WHERE id=?",(vid,)); c.commit(); c.close(); return {"ok":True}
-
-@app.get("/api/encomendas")
-async def get_enc(authorization: str = Header("")):
-    u=get_user_from_token(authorization)
-    if not u: return JSONResponse({"detail":"Não autorizado"},status_code=401)
-    c=conn_db()
-    if u["tipo"]=="Cliente": r=[dict(x) for x in c.execute("SELECT * FROM encomendas WHERE telefone=? ORDER BY id DESC",(u["telefone"],))]
-    else: r=[dict(x) for x in c.execute("SELECT * FROM encomendas ORDER BY id DESC")]
-    c.close(); return r
-a
-@app.post("/api/encomendas")
-async def add_enc(req: Request, authorization: str = Header("")):
-    u=get_user_from_token(authorization)
-    if not u: return JSONResponse({"detail":"Não autorizado"},status_code=401)
-    d=await req.json(); c=conn_db(); c.execute("INSERT INTO encomendas (cliente,telefone,tipo,personalizacao,data_entrega,hora_entrega,modo,sinal,obs,estado,preco,whatsapp_link,data) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",(d.get("cliente",u["nome"]),u["telefone"],d.get("tipo"),d.get("personalizacao",""),d.get("data_entrega"),d.get("hora_entrega"),d.get("modo"),d.get("sinal"),d.get("obs",""),"Pendente",150,f"https://wa.me/258{u['telefone']}?text=Nova encomenda {d.get('tipo')}",datetime.now().strftime("%d/%m"))); c.commit(); c.close(); return {"msg":"Encomenda recebida!"}
-
-@app.post("/api/encomendas/{eid}/estado")
-async def enc_estado(eid:int, req: Request, estado: str = "", authorization: str = Header("")):
-    u=get_user_from_token(authorization)
-    if not u: return JSONResponse({"detail":"Não autorizado"},status_code=401)
-    c=conn_db(); c.execute("UPDATE encomendas SET estado=? WHERE id=?",(estado,eid)); c.commit(); c.close(); return {"ok":True}
-
-@app.post("/api/encomendas/{eid}/cancelar")
-async def enc_cancel(eid:int, authorization: str = Header("")):
-    u=get_user_from_token(authorization)
-    if not u: return JSONResponse({"detail":"Não autorizado"},status_code=401)
-    c=conn_db(); c.execute("UPDATE encomendas SET estado='Cancelada' WHERE id=?",(eid,)); c.commit(); c.close(); return {"ok":True}
-
-@app.get("/api/meu-historico")
-async def hist(authorization: str = Header("")):
-    u=get_user_from_token(authorization)
-    if not u: return JSONResponse({"detail":"Não autorizado"},status_code=401)
-    c=conn_db(); r=[dict(x) for x in c.execute("SELECT data, produto, qtd, total, pagamento, estado FROM vendas WHERE cliente_tel=? ORDER BY id DESC",(u["telefone"],))]; c.close(); return r
-
+def mudar_senha(x: SenhaIn, u: User = Depends(current_user), d: Session = Depends(dbdep)):
+    try: ok = pwd.verify(x.antiga, u.password_hash)
+    except Exception: ok = False
+    if not ok: raise HTTPException(401, "Senha antiga errada.")
+    if len(x.nova) < 4: raise HTTPException(400, "Nova senha muito curta")
+    u.password_hash = pwd.hash(x.nova); d.commit(); return {"ok": True, "msg": "Senha trocada!"}
 @app.get("/api/pessoas")
-async def pessoas(authorization: str = Header("")):
-    u=get_user_from_token(authorization)
-    if not u or not u["is_admin"]: return JSONResponse({"detail":"Só Admin"},status_code=403)
-    c=conn_db(); r=[dict(x) for x in c.execute("SELECT id,nome,telefone,tipo,pontos,active FROM users ORDER BY id")]; c.close(); return r
-
+def pessoas(u: User = Depends(admin_only), d: Session = Depends(dbdep)):
+    return [{"id": x.id, "nome": x.nome, "telefone": x.telefone, "idade": x.idade, "email": x.email, "foto": x.foto, "bairro": x.bairro, "tipo": x.tipo, "active": x.is_active, "pontos": x.pontos} for x in d.query(User).all()]
 @app.post("/api/pessoas/{pid}/demitir")
-async def demitir(pid:int, authorization: str = Header("")):
-    u=get_user_from_token(authorization)
-    if not u or not u["is_admin"]: return JSONResponse({"detail":"Só Admin"},status_code=403)
-    c=conn_db(); c.execute("UPDATE users SET active=0 WHERE id=?",(pid,)); c.commit(); c.close(); return {"ok":True}
-
+def demitir(pid: int, a: User = Depends(admin_only), d: Session = Depends(dbdep)):
+    u = d.get(User, pid)
+    if not u: raise HTTPException(404, "Não existe")
+    if u.is_admin: raise HTTPException(400, "Não podes demitir o Admin!")
+    u.is_active = False; d.commit(); log_action(d, a.nome, "Admin", "demitir", f"Demitiu {u.nome}"); return {"ok": True, "msg": f"{u.nome} demitido"}
 @app.post("/api/pessoas/{pid}/reativar")
-async def reativar(pid:int, authorization: str = Header("")):
-    u=get_user_from_token(authorization)
-    if not u or not u["is_admin"]: return JSONResponse({"detail":"Só Admin"},status_code=403)
-    c=conn_db(); c.execute("UPDATE users SET active=1 WHERE id=?",(pid,)); c.commit(); c.close(); return {"ok":True}
-
-@app.get("/api/financeiro")
-async def fin(authorization: str = Header("")):
-    u=get_user_from_token(authorization)
-    if not u or not u["is_admin"]: return JSONResponse({"detail":"Só Admin"},status_code=403)
-    c=conn_db(); div=[dict(x) for x in c.execute("SELECT id,cliente,produto,total FROM vendas WHERE estado='Dívida'")]; comp=[dict(x) for x in c.execute("SELECT fornecedor,produto,qtd,total FROM compras ORDER BY id DESC LIMIT 20")]; c.close(); return {"dividas":div,"compras":comp}
-
-@app.get("/api/sugestoes")
-async def get_sug(authorization: str = Header("")):
-    u=get_user_from_token(authorization)
-    if not u: return JSONResponse({"detail":"Não autorizado"},status_code=401)
-    c=conn_db(); r=[dict(x) for x in c.execute("SELECT * FROM sugestoes ORDER BY id DESC")]; c.close(); return r
-
-@app.post("/api/sugestoes")
-async def add_sug(req: Request, authorization: str = Header("")):
-    u=get_user_from_token(authorization)
-    if not u: return JSONResponse({"detail":"Não autorizado"},status_code=401)
-    d=await req.json(); c=conn_db(); c.execute("INSERT INTO sugestoes (cliente,tipo,texto,data) VALUES (?,?,?,?)",(u["nome"],d.get("tipo"),d.get("texto"),datetime.now().strftime("%d/%m"))); c.commit(); c.close(); return {"ok":True}
-
-@app.get("/api/fornecedores")
-async def get_forn(authorization: str = Header("")):
-    u=get_user_from_token(authorization)
-    if not u: return JSONResponse({"detail":"Não autorizado"},status_code=401)
-    c=conn_db(); r=[dict(x) for x in c.execute("SELECT * FROM fornecedores ORDER BY id DESC")]; c.close(); return r
-
-@app.post("/api/fornecedores")
-async def add_forn(req: Request, authorization: str = Header("")):
-    u=get_user_from_token(authorization)
-    if not u: return JSONResponse({"detail":"Não autorizado"},status_code=401)
-    d=await req.json(); c=conn_db(); c.execute("INSERT INTO fornecedores (nome,telefone,produto,preco,localizacao) VALUES (?,?,?,?,?)",(d.get("nome"),d.get("telefone"),d.get("produto"),float(d.get("preco") or 0),d.get("localizacao",""))); c.commit(); c.close(); return {"ok":True}
-
-@app.post("/api/despesas")
-async def add_desp(req: Request, authorization: str = Header("")):
-    u=get_user_from_token(authorization)
-    if not u: return JSONResponse({"detail":"Não autorizado"},status_code=401)
-    d=await req.json(); c=conn_db(); c.execute("INSERT INTO despesas (descricao,valor,categoria,data) VALUES (?,?,?,?)",(d.get("descricao"),float(d.get("valor") or 0),d.get("categoria"),datetime.now().strftime("%d/%m"))); c.commit(); c.close(); return {"ok":True}
-
+def reativar(pid: int, a: User = Depends(admin_only), d: Session = Depends(dbdep)):
+    u = d.get(User, pid)
+    if not u: raise HTTPException(404, "Não existe")
+    u.is_active = True; d.commit(); return {"ok": True, "msg": f"{u.nome} reativado"}
+@app.delete("/api/pessoas/{pid}")
+def apagar_pessoa(pid: int, a: User = Depends(admin_only), d: Session = Depends(dbdep)):
+    u = d.get(User, pid)
+    if not u: raise HTTPException(404, "Não existe")
+    if u.is_admin: raise HTTPException(400, "Não podes apagar o Admin!")
+    d.delete(u); d.commit(); return {"ok": True}
+@app.get("/api/products")
+def get_products(u: User = Depends(current_user), d: Session = Depends(dbdep)): return [{"id": p.id, "nome": p.nome, "categoria": p.categoria, "preco": p.preco, "custo": p.custo if is_admin_user(u) else 0, "stock": p.stock, "stock_minimo": p.stock_minimo, "foto": p.foto, "descricao": p.descricao} for p in d.query(Product).order_by(Product.nome).all()]
+@app.post("/api/products")
+def add_product(x: ProdIn, a: User = Depends(admin_only), d: Session = Depends(dbdep)):
+    p = Product(**x.model_dump()); p.updated_by = a.nome; d.add(p); d.commit(); return {"ok": True}
+@app.put("/api/products/{pid}")
+def edit_product(pid: int, x: ProdIn, a: User = Depends(admin_only), d: Session = Depends(dbdep)):
+    p = d.get(Product, pid)
+    if not p: raise HTTPException(404, "Não existe")
+    dados = x.model_dump()
+    if not dados.get("foto"): dados.pop("foto")
+    for k, v in dados.items(): setattr(p, k, v)
+    p.updated_by = a.nome; p.updated_at = agora(); d.commit(); return {"ok": True}
+@app.delete("/api/products/{pid}")
+def del_product(pid: int, a: User = Depends(admin_only), d: Session = Depends(dbdep)):
+    p = d.get(Product, pid)
+    if not p: raise HTTPException(404, "Não existe")
+    d.delete(p); d.commit(); return {"ok": True}
 @app.post("/api/producao")
-async def add_prod2(req: Request, authorization: str = Header("")):
-    u=get_user_from_token(authorization)
-    if not u: return JSONResponse({"detail":"Não autorizado"},status_code=401)
-    d=await req.json(); c=conn_db(); p=c.execute("SELECT * FROM products WHERE id=?",(int(d.get("produto_id") or 0),)).fetchone()
-    if p: c.execute("INSERT INTO producao (produto,produto_id,qtd,obs,data) VALUES (?,?,?,?,?)",(p["nome"],p["id"],int(d.get("qtd") or 1),d.get("obs",""),datetime.now().strftime("%d/%m"))); c.execute("UPDATE products SET stock=stock+? WHERE id=?",(int(d.get("qtd") or 1),p["id"]))
-    c.commit(); c.close(); return {"ok":True}
-
+def registar_producao(x: ProducaoIn, u: User = Depends(funcionario_only), d: Session = Depends(dbdep)):
+    p = d.get(Product, x.produto_id)
+    if not p: raise HTTPException(404, "Produto não existe")
+    p.stock += x.qtd; p.updated_by = u.nome; p.updated_at = agora(); d.commit(); log_action(d, u.nome, u.tipo, "producao", f"Produziu {p.nome} x{x.qtd} - {x.obs}"); return {"ok": True, "stock": p.stock}
+@app.get("/api/fornecedores")
+def get_forn(u: User = Depends(funcionario_only), d: Session = Depends(dbdep)): return [{"id": f.id, "nome": f.nome, "telefone": f.telefone, "produto": f.produto, "preco": f.preco, "localizacao": f.localizacao} for f in d.query(Fornecedor).all()]
+@app.post("/api/fornecedores")
+def add_forn(x: FornIn, a: User = Depends(admin_only), d: Session = Depends(dbdep)):
+    f = Fornecedor(**x.model_dump()); d.add(f); d.commit(); return {"ok": True}
 @app.post("/api/compras")
-async def add_compra(req: Request, authorization: str = Header("")):
-    u=get_user_from_token(authorization)
-    if not u: return JSONResponse({"detail":"Não autorizado"},status_code=401)
-    d=await req.json(); c=conn_db(); f=c.execute("SELECT * FROM fornecedores WHERE id=?",(int(d.get("fornecedor_id") or 0),)).fetchone(); fname=f["nome"] if f else "Fornecedor"
-    total=float(d.get("preco_unitario") or 0)*int(d.get("qtd") or 1); c.execute("INSERT INTO compras (fornecedor,fornecedor_id,produto,qtd,total,pagamento,data) VALUES (?,?,?,?,?,?,?)",(fname,int(d.get("fornecedor_id") or 0),d.get("produto"),int(d.get("qtd") or 1),total,d.get("pagamento"),datetime.now().strftime("%d/%m"))); c.commit(); c.close(); return {"ok":True}
-
-@app.get("/api/admin/painel")
-async def painel(authorization: str = Header("")):
-    u=get_user_from_token(authorization)
-    if not u or not u["is_admin"]: return JSONResponse({"detail":"Só Admin"},status_code=403)
-    c=conn_db(); tv=c.execute("SELECT COALESCE(SUM(total),0) FROM vendas").fetchone()[0]; tc=c.execute("SELECT COALESCE(SUM(total),0) FROM compras").fetchone()[0]; td=c.execute("SELECT COALESCE(SUM(valor),0) FROM despesas").fetchone()[0]; div=c.execute("SELECT COALESCE(SUM(total),0) FROM vendas WHERE estado='Dívida'").fetchone()[0]; uv=[dict(x) for x in c.execute("SELECT data,cliente,produto,qtd,total FROM vendas ORDER BY id DESC LIMIT 10")]; uc=[dict(x) for x in c.execute("SELECT data,fornecedor,produto,qtd,total FROM compras ORDER BY id DESC LIMIT 10")]; fl=[dict(x) for x in c.execute("SELECT data,quem,acao,detalhe FROM logs ORDER BY id DESC LIMIT 20")]; c.close()
-    return {"resumo":{"total_vendas":tv,"lucro_liquido_final":tv-tc-td,"dividas":div},"ultimas_vendas":uv,"ultimas_compras":uc,"fluxo":fl}
-
-@app.get("/api/backup")
-async def backup(authorization: str = Header("")):
-    u=get_user_from_token(authorization)
-    if not u: return JSONResponse({"detail":"Não autorizado"},status_code=401)
-    c=conn_db(); data={t:[dict(x) for x in c.execute(f"SELECT * FROM {t}")] for t in ["users","products","vendas","encomendas"]}; c.close(); return data
-
+def add_compra(x: CompraIn, u: User = Depends(funcionario_only), d: Session = Depends(dbdep)):
+    f = d.get(Fornecedor, x.fornecedor_id)
+    if not f: raise HTTPException(404, "Fornecedor não existe")
+    total = x.qtd * x.preco_unitario; c = Compra(fornecedor=f.nome, produto=x.produto, qtd=x.qtd, preco_unitario=x.preco_unitario, total=total, pagamento=x.pagamento, comprado_por=u.nome); d.add(c); d.commit(); log_action(d, u.nome, u.tipo, "compra", f"{x.produto} x{x.qtd} = {total} MT"); return {"ok": True, "total": total}
+@app.get("/api/vendas")
+def listar_vendas(u: User = Depends(funcionario_only), d: Session = Depends(dbdep)):
+    return [{"id": v.id, "cliente": v.cliente, "produto": v.produto, "qtd": v.qtd, "total": v.total, "pagamento": v.pagamento, "estado": v.estado, "data": v.created_at.strftime("%d/%m/%Y %H:%M")} for v in d.query(Venda).order_by(Venda.created_at.desc()).limit(100).all()]
+@app.get("/api/compras")
+def listar_compras(u: User = Depends(funcionario_only), d: Session = Depends(dbdep)):
+    return [{"id": c.id, "fornecedor": c.fornecedor, "produto": c.produto, "qtd": c.qtd, "total": c.total, "pagamento": c.pagamento} for c in d.query(Compra).order_by(Compra.created_at.desc()).limit(100).all()]
+@app.get("/api/despesas")
+def listar_despesas(u: User = Depends(funcionario_only), d: Session = Depends(dbdep)):
+    return [{"id": x.id, "descricao": x.descricao, "valor": x.valor, "categoria": x.categoria, "criado_por": x.criado_por} for x in d.query(Despesa).order_by(Despesa.created_at.desc()).limit(100).all()]
+@app.post("/api/vendas")
+def add_venda(x: VendaIn, u: User = Depends(funcionario_only), d: Session = Depends(dbdep)):
+    p = d.get(Product, x.produto_id)
+    if not p: raise HTTPException(404, "Produto não existe")
+    if p.stock < x.qtd: raise HTTPException(400, f"Stock insuficiente! Só tem {p.stock}")
+    p.stock -= x.qtd; total = p.preco * x.qtd; custo = p.custo * x.qtd; lucro = total - custo
+    estado = "Dívida" if "Fiado" in x.pagamento or "Dívida" in x.pagamento else "Pago"
+    msg = f"Ola {x.cliente}! Obrigado pela compra na Tongas. {p.nome} x{x.qtd} = {total} MT. Pagamento: {x.pagamento}. Volte sempre!"
+    wa = whatsapp_link(x.cliente_tel, msg) if x.cliente_tel else ""
+    v = Venda(cliente=x.cliente, cliente_tel=x.cliente_tel, vendedor=u.nome, produto=p.nome, qtd=x.qtd, total=total, custo_total=custo, lucro=lucro, pagamento=x.pagamento, estado=estado, data_pagamento=x.data_pagamento, whatsapp_link=wa); d.add(v); d.commit(); log_action(d, u.nome, u.tipo, "venda", f"{p.nome} x{x.qtd} = {total} MT")
+    cli = d.query(User).filter_by(telefone=clean_tel(x.cliente_tel)).first() if x.cliente_tel else None
+    if cli: cli.pontos += int(total // 100); d.commit()
+    return {"ok": True, "total": total, "lucro": lucro, "venda_id": v.id, "whatsapp_link": wa}
+@app.post("/api/vendas/{vid}/pagar")
+def pagar(vid: int, u: User = Depends(funcionario_only), d: Session = Depends(dbdep)):
+    v = d.get(Venda, vid)
+    if not v: raise HTTPException(404, "Não existe")
+    v.estado = "Pago"; d.commit(); return {"ok": True}
+@app.post("/api/vendas/{vid}/anular")
+def anular_venda(vid: int, a: User = Depends(admin_only), d: Session = Depends(dbdep)):
+    v = d.get(Venda, vid)
+    if not v: raise HTTPException(404, "Não existe")
+    p = d.query(Product).filter_by(nome=v.produto).first()
+    if p: p.stock += v.qtd
+    d.delete(v); d.commit(); log_action(d, a.nome, "Admin", "anular_venda", f"Anulou venda #{vid}"); return {"ok": True}
+@app.post("/api/despesas")
+def add_despesa(x: DespesaIn, u: User = Depends(funcionario_only), d: Session = Depends(dbdep)):
+    ds = Despesa(**x.model_dump(), criado_por=u.nome); d.add(ds); d.commit(); return {"ok": True}
+@app.get("/api/encomendas")
+def get_enc(u: User = Depends(current_user), d: Session = Depends(dbdep)):
+    q = d.query(Encomenda)
+    if normalizar_tipo(u.tipo) == "Cliente" and not is_admin_user(u): q = q.filter_by(telefone=u.telefone)
+    return [{"id": e.id, "cliente": e.cliente, "telefone": e.telefone, "tipo": e.tipo, "personalizacao": e.personalizacao, "data_entrega": e.data_entrega, "hora_entrega": e.hora_entrega, "modo": e.modo, "preco": e.preco, "sinal": e.sinal, "obs": e.obs, "estado": e.estado, "whatsapp_link": whatsapp_link(e.telefone, f"Ola {e.cliente}! A tua encomenda {e.tipo} esta {e.estado}. Entrega: {e.data_entrega} {e.hora_entrega}. - Tongas")} for e in q.order_by(Encomenda.created_at.desc()).all()]
+@app.post("/api/encomendas")
+def add_enc(x: EncIn, u: User = Depends(current_user), d: Session = Depends(dbdep)):
+    if not x.data_entrega: raise HTTPException(400, "Escolhe a data de entrega!")
+    prod = d.query(Product).filter_by(nome=x.tipo).first(); preco_base = prod.preco if prod else 0
+    e = Encomenda(cliente=x.cliente or u.nome, telefone=x.telefone or u.telefone, tipo=x.tipo, personalizacao=x.personalizacao, data_entrega=x.data_entrega, hora_entrega=x.hora_entrega, modo=x.modo, preco=preco_base, sinal=x.sinal, obs=x.obs, estado="Recebida"); d.add(e); d.commit(); log_action(d, u.nome, u.tipo, "encomenda", f"{x.tipo} para {x.data_entrega}"); return {"ok": True, "preco_base": preco_base, "msg": "Encomenda recebida!"}
+@app.post("/api/encomendas/{eid}/estado")
+def mudar_estado_enc(eid: int, estado: str, u: User = Depends(funcionario_only), d: Session = Depends(dbdep)):
+    e = d.get(Encomenda, eid)
+    if not e: raise HTTPException(404, "Não existe")
+    e.estado = estado; d.commit(); return {"ok": True}
+@app.post("/api/encomendas/{eid}/cancelar")
+def cancelar_enc(eid: int, u: User = Depends(current_user), d: Session = Depends(dbdep)):
+    e = d.get(Encomenda, eid)
+    if not e: raise HTTPException(404, "Não existe")
+    if normalizar_tipo(u.tipo) == "Cliente" and e.telefone != u.telefone and not is_admin_user(u): raise HTTPException(403, "Só podes cancelar as tuas encomendas")
+    if e.estado in ["Entregue","Pronta"]: raise HTTPException(400, "Já não podes cancelar - já está pronta/entregue.")
+    e.estado = "Cancelada"; d.commit(); return {"ok": True}
+@app.get("/api/meu-historico")
+def meu_historico(u: User = Depends(current_user), d: Session = Depends(dbdep)):
+    vendas = d.query(Venda).filter_by(cliente_tel=u.telefone).order_by(Venda.created_at.desc()).all() if normalizar_tipo(u.tipo)=="Cliente" else d.query(Venda).order_by(Venda.created_at.desc()).limit(50).all()
+    return [{"id": v.id, "produto": v.produto, "qtd": v.qtd, "total": v.total, "pagamento": v.pagamento, "estado": v.estado, "data": v.created_at.strftime("%d/%m/%Y %H:%M")} for v in vendas]
+@app.post("/api/sugestoes")
+def add_sugestao(x: SugestaoIn, u: User = Depends(current_user), d: Session = Depends(dbdep)):
+    if not x.texto.strip(): raise HTTPException(400, "Escreve a tua mensagem!")
+    s = Sugestao(cliente=u.nome, texto=x.texto.strip(), tipo=x.tipo); d.add(s); d.commit(); return {"ok": True}
+@app.get("/api/sugestoes")
+def get_sugestao(a: User = Depends(admin_only), d: Session = Depends(dbdep)): return [{"id": s.id, "cliente": s.cliente, "texto": s.texto, "tipo": s.tipo, "data": s.created_at.strftime("%d/%m/%Y")} for s in d.query(Sugestao).order_by(Sugestao.created_at.desc()).all()]
+@app.get("/api/financeiro")
+def financeiro(u: User = Depends(funcionario_only), d: Session = Depends(dbdep)):
+    vendas = d.query(Venda).order_by(Venda.created_at.desc()).limit(300).all(); despesas = d.query(Despesa).order_by(Despesa.created_at.desc()).limit(300).all(); compras = d.query(Compra).order_by(Compra.created_at.desc()).limit(300).all()
+    return {"vendas": [{"id": v.id, "cliente": v.cliente, "vendedor": v.vendedor, "produto": v.produto, "qtd": v.qtd, "total": v.total, "lucro": v.lucro, "pagamento": v.pagamento, "estado": v.estado, "data": v.created_at.isoformat()} for v in vendas], "despesas": [{"id": x.id, "descricao": x.descricao, "valor": x.valor, "categoria": x.categoria, "criado_por": x.criado_por} for x in despesas], "compras": [{"id": c.id, "fornecedor": c.fornecedor, "produto": c.produto, "qtd": c.qtd, "total": c.total, "pagamento": c.pagamento, "comprado_por": c.comprado_por} for c in compras], "dividas": [{"id": v.id, "cliente": v.cliente, "produto": v.produto, "total": v.total, "data_pagamento": v.data_pagamento} for v in vendas if v.estado=="Dívida"], "resumo": {"entradas": sum(v.total for v in vendas), "saidas": sum(x.valor for x in despesas), "compras_total": sum(c.total for c in compras), "lucro_liquido": sum(v.total for v in vendas) - sum(c.total for c in compras) - sum(x.valor for x in despesas), "dividas": sum(v.total for v in vendas if v.estado=="Dívida")}}
+@app.get("/api/dashboard")
+def dashboard(u: User = Depends(current_user), d: Session = Depends(dbdep)):
+    vendas = d.query(Venda).all(); produtos = d.query(Product).all(); users = d.query(User).all(); despesas = d.query(Despesa).all(); compras = d.query(Compra).all(); hoje = date.today()
+    def soma(dia):
+        vs = [x for x in vendas if x.created_at.date() == dia]; cs = [x for x in compras if x.created_at.date() == dia]; ds = [x for x in despesas if x.created_at.date() == dia]
+        return {"data": dia.isoformat(), "label": dia.strftime("%d/%m"), "vendas": sum(x.total for x in vs), "lucro": sum(x.lucro for x in vs) - sum(x.total for x in cs) - sum(x.valor for x in ds), "n": len(vs)}
+    ult7 = [soma(hoje - timedelta(days=i)) for i in range(6, -1, -1)]
+    cont = {}
+    for v in vendas: cont[v.produto] = cont.get(v.produto, 0) + v.qtd
+    mais = sorted(cont.items(), key=lambda x: x[1], reverse=True)[:5]
+    por_pag = {}
+    for v in vendas: por_pag[v.pagamento] = por_pag.get(v.pagamento, 0) + v.total
+    is_cli = normalizar_tipo(u.tipo) == "Cliente" and not is_admin_user(u)
+    return {"hoje": ult7[-1], "semana": {"vendas": 0 if is_cli else sum(x["vendas"] for x in ult7), "lucro": 0 if is_cli else sum(x["lucro"] for x in ult7)}, "mes": {"vendas": 0 if is_cli else sum(x.total for x in vendas if x.created_at.month == hoje.month), "lucro": 0 if is_cli else sum(x.lucro for x in vendas if x.created_at.month == hoje.month) - sum(x.total for x in compras if x.created_at.month == hoje.month) - sum(x.valor for x in despesas if x.created_at.month == hoje.month)}, "grafico": ult7 if not is_cli else [{"data": g["data"], "label": g["label"], "vendas": 0, "lucro": 0, "n": 0} for g in ult7], "mais_vendidos": [{"produto": k, "qtd": v} for k, v in mais], "por_pagamento": {} if is_cli else por_pag, "totais": {"clientes": len([x for x in users if x.tipo == "Cliente"]), "funcionarios": len([x for x in users if normalizar_tipo(x.tipo) == "Funcionário"]), "produtos": len(produtos), "vendas_total": 0 if is_cli else sum(v.total for v in vendas), "lucro_liquido": 0 if is_cli else sum(v.total for v in vendas) - sum(c.total for c in compras) - sum(x.valor for x in despesas), "dividas": 0 if is_cli else sum(v.total for v in vendas if v.estado == "Dívida")}}
+@app.get("/api/recibo/venda/{vid}")
+def recibo_venda_pdf(vid: int, d: Session = Depends(dbdep)):
+    v = d.get(Venda, vid)
+    if not v: raise HTTPException(404, "Não existe")
+    pdf = FPDF(); pdf.add_page(); pdf.set_font("Helvetica", "B", 18); pdf.cell(0, 12, "TONGAS BBQ", new_x="LMARGIN", new_y="NEXT", align="C")
+    pdf.set_font("Helvetica", "", 11); pdf.cell(0, 8, f"Recibo Venda #{vid} - {v.created_at.strftime('%d/%m/%Y %H:%M')}", new_x="LMARGIN", new_y="NEXT", align="C")
+    pdf.cell(0, 8, f"Cliente: {v.cliente} | Vendedor: {v.vendedor}", new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(0, 8, f"Produto: {v.produto} x{v.qtd} | Pagamento: {v.pagamento} | Estado: {v.estado}", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_font("Helvetica", "B", 14); pdf.cell(0, 12, f"TOTAL: {v.total} MT", new_x="LMARGIN", new_y="NEXT")
+    out = bytes(pdf.output()); return Response(content=out, media_type="application/pdf", headers={"Content-Disposition": f"attachment; filename=recibo_venda_{vid}.pdf"})
 @app.get("/api/export/excel")
-async def export_excel():
-    c=conn_db(); rows=[dict(x) for x in c.execute("SELECT data,cliente,produto,qtd,total,pagamento,estado FROM vendas")]; c.close()
-    out=io.StringIO(); w=csv.writer(out); w.writerow(["data","cliente","produto","qtd","total","pagamento","estado"])
-    for r in rows: w.writerow([r["data"],r["cliente"],r["produto"],r["qtd"],r["total"],r["pagamento"],r["estado"]])
-    return HTMLResponse(out.getvalue(), media_type="text/csv", headers={"Content-Disposition":"attachment; filename=tongas.csv"})
+def export_excel(a: User = Depends(admin_only), d: Session = Depends(dbdep)):
+    wb = openpyxl.Workbook(); ws = wb.active; ws.title = "Vendas"; ws.append(["Data","Cliente","Vendedor","Produto","Qtd","Total MT","Lucro MT","Pagamento","Estado"])
+    for v in d.query(Venda).all(): ws.append([v.created_at.strftime("%d/%m/%Y %H:%M"), v.cliente, v.vendedor, v.produto, v.qtd, v.total, v.lucro, v.pagamento, v.estado])
+    ws2 = wb.create_sheet("Produtos"); ws2.append(["Produto","Categoria","Preco MT","Custo MT","Stock"])
+    for p in d.query(Product).all(): ws2.append([p.nome, p.categoria, p.preco, p.custo, p.stock])
+    buf = io.BytesIO(); wb.save(buf); buf.seek(0)
+    return StreamingResponse(buf, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", headers={"Content-Disposition": "attachment; filename=tongas.xlsx"})
+@app.get("/api/admin/painel")
+def painel_admin(a: User = Depends(admin_only), d: Session = Depends(dbdep)):
+    vendas = d.query(Venda).order_by(Venda.created_at.desc()).limit(100).all(); compras = d.query(Compra).order_by(Compra.created_at.desc()).limit(100).all(); logs = d.query(Log).order_by(Log.created_at.desc()).limit(300).all()
+    total_v = sum(v.total for v in d.query(Venda).all()); total_c = sum(c.total for c in d.query(Compra).all()); total_d = sum(x.valor for x in d.query(Despesa).all())
+    return {"resumo": {"total_vendas": total_v, "lucro_bruto": sum(v.lucro for v in d.query(Venda).all()), "total_compras": total_c, "total_despesas": total_d, "lucro_liquido_final": total_v - total_c - total_d, "dividas": sum(v.total for v in d.query(Venda).all() if v.estado == "Dívida")}, "ultimas_vendas": [{"id": v.id, "data": v.created_at.strftime("%d/%m/%Y"), "hora": v.created_at.strftime("%H:%M:%S"), "cliente": v.cliente, "vendedor": v.vendedor, "produto": v.produto, "qtd": v.qtd, "total": v.total, "lucro": v.lucro, "pagamento": v.pagamento, "estado": v.estado} for v in vendas], "ultimas_compras": [{"id": c.id, "data": c.created_at.strftime("%d/%m/%Y"), "fornecedor": c.fornecedor, "produto": c.produto, "qtd": c.qtd, "total": c.total, "comprado_por": c.comprado_por} for c in compras], "fluxo": [{"data": l.created_at.strftime("%d/%m/%Y %H:%M:%S"), "quem": l.quem, "tipo": l.tipo, "acao": l.acao, "detalhe": l.detalhe} for l in logs]}
+@app.get("/api/backup")
+def backup(a: User = Depends(admin_only), d: Session = Depends(dbdep)): return {"users": [{"nome": u.nome, "telefone": u.telefone, "tipo": u.tipo} for u in d.query(User).all()], "products": [{"nome": p.nome, "preco": p.preco, "stock": p.stock} for p in d.query(Product).all()], "vendas": [{"cliente": v.cliente, "produto": v.produto, "total": v.total, "data": str(v.created_at)} for v in d.query(Venda).all()]}
+
+if __name__ == "__main__":
+    import uvicorn
+    port = int(os.getenv("PORT", 8000))
+    uvicorn.run(app, host="0.0.0.0", port=port)
