@@ -38,7 +38,6 @@ table{width:100%;border-collapse:collapse;margin-top:10px} td,th{padding:10px;te
 @media(max-width:750px){.sidebar{position:static;width:100%}.main{margin-left:0}.cards,.grid{grid-template-columns:1fr 1fr}}
 </style></head><body>
 
-<!-- LOGIN -->
 <div class="login-wrap" id="loginBox"><div class="login-box">
 <div class="logo"><span>TONGAS</span> BBQ</div>
 <p style="text-align:center;color:#666;font-size:13px">Gestao Comercial - Matola</p>
@@ -60,7 +59,6 @@ table{width:100%;border-collapse:collapse;margin-top:10px} td,th{padding:10px;te
 <p style="font-size:11px;color:#999;text-align:center;margin-top:10px">Admin: 840000000 / tongas2026<br>Funcionario: 841111111 / func2026</p>
 </div></div>
 
-<!-- DASHBOARD -->
 <div class="dash" id="dash">
 <div class="sidebar">
 <h2>TONGAS</h2><p id="userInfo" style="font-size:12px;color:#aaa;margin:8px 0"></p>
@@ -86,9 +84,7 @@ table{width:100%;border-collapse:collapse;margin-top:10px} td,th{padding:10px;te
 <div class="box"><h3>Pedidos Recentes</h3><div id="tabelaPedidos"></div></div>
 </div>
 
-<!-- PRODUTOS COM FOTO -->
 <div id="prodView" style="display:none"><div class="box"><h3>Produtos</h3><div id="listaProd" class="grid"></div>
-
 <div id="addProd" style="margin-top:14px;border-top:1px solid #eee;padding-top:14px">
 <h3>Adicionar Produto</h3>
 <input id="novoNome" placeholder="Nome ex: Frango BBQ">
@@ -112,6 +108,7 @@ table{width:100%;border-collapse:collapse;margin-top:10px} td,th{padding:10px;te
 
 <script>
 let tipo='admin', modo='entrar';
+let ADMIN_WHATSAPP = "258870519570";
 let CLIENTES = JSON.parse(localStorage.getItem('tongas_clientes')||'{}');
 let PRODUTOS = JSON.parse(localStorage.getItem('tongas_produtos')||'[]');
 if(PRODUTOS.length===0){
@@ -184,6 +181,22 @@ function addProduto(){
 function apagarProduto(i){if(userAtual.role!=='admin'){alert('So Admin');return}PRODUTOS.splice(i,1);save();renderAll();}
 function addCarrinho(i){if(PRODUTOS[i].stock<=0){alert('Sem stock');return}carrinho.push(i);renderAll();document.getElementById('msgCarrinho').innerText='Adicionado: '+PRODUTOS[i].nome;}
 function limparCarrinho(){carrinho=[];renderAll();}
-function finalizarPedido(){if(carrinho.length===0){alert('Carrinho vazio');return}let total=0,nomes=[];carrinho.forEach(i=>{total+=PRODUTOS[i].preco;nomes.push(PRODUTOS[i].nome);PRODUTOS[i].stock--});let id=Date.now()%100000;PEDIDOS.push({id,cliente:userAtual.nome,phone:userAtual.phone,total,status:'Pendente',itens:nomes});save();carrinho=[];renderAll();document.getElementById('msgCarrinho').innerText='Pedido #'+id+' criado!';showView('pedView',document.getElementById('mPed'));}
+function finalizarPedido(){
+  if(carrinho.length===0){alert('Carrinho vazio');return}
+  let total=0,nomes=[];carrinho.forEach(i=>{total+=PRODUTOS[i].preco;nomes.push(PRODUTOS[i].nome);PRODUTOS[i].stock--});
+  let id=Date.now()%100000;
+  PEDIDOS.push({id,cliente:userAtual.nome,phone:userAtual.phone,total,status:'Pendente',itens:nomes});
+  save();carrinho=[];renderAll();
+  document.getElementById('msgCarrinho').innerText='Pedido #'+id+' criado!';
+  let msg = "NOVO PEDIDO TONGAS BBQ\n";
+  msg += "Pedido #" + id + "\n";
+  msg += "Cliente: " + userAtual.nome + "\n";
+  msg += "Telefone: " + userAtual.phone + "\n";
+  msg += "Itens: " + nomes.join(", ") + "\n";
+  msg += "Total: " + total + " MT";
+  let url = "https://wa.me/" + ADMIN_WHATSAPP + "?text=" + encodeURIComponent(msg);
+  window.open(url, "_blank");
+  showView('pedView',document.getElementById('mPed'));
+}
 function mudarStatus(id){let p=PEDIDOS.find(x=>x.id===id);if(p){p.status=p.status==='Pendente'?'Concluido':'Pendente';save();renderAll();}}
 </script></body></html>
