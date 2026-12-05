@@ -1,42 +1,52 @@
-<!DOCTYPE html>
-<html lang="pt">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>TONGAS BBQ - Gestão</title>
-<link rel="stylesheet" href="style.css">
-</head>
-<body>
+from flask import Flask, send_from_directory, jsonify, request
+import os
+app = Flask(__name__)
 
-<div id="login-screen" class="screen">
-  <div class="login-card">
-    <h1>🔥 TONGAS BBQ</h1>
-    <p>Sistema de Gestão</p>
-    <input type="text" id="phone" placeholder="Telefone: 840000000" value="840000000">
-    <input type="password" id="password" placeholder="Senha" value="Tongas12345">
-    <button onclick="fazerLogin()">Entrar</button>
-    <p id="login-error" class="error"></p>
-  </div>
-</div>
+# CONTAS FIXAS - NÃO PRECISAM CRIAR
+USERS_FIXOS = {
+    "840000000": {"senha": "tongas2026", "nome": "Dono - Admin", "tipo": "admin"},
+    "841111111": {"senha": "func2026", "nome": "Funcionário", "tipo": "funcionario"}
+}
+# CLIENTES QUE SE REGISTAM
+CLIENTES = {}
 
-<div id="dashboard-screen" class="screen hidden">
-  <header>
-    <h2>🔥 TONGAS BBQ</h2>
-    <span id="user-name"></span>
-    <button onclick="sair()">Sair</button>
-  </header>
+@app.route('/')
+def index():
+    return send_from_directory('.', 'index.html')
 
-  <div class="cards">
-    <div class="card"><h3>Vendas Hoje</h3><p id="vendas">0 MT</p></div>
-    <div class="card"><h3>Pedidos</h3><p id="pedidos">0</p></div>
-    <div class="card"><h3>Produtos</h3><p id="produtos-count">0</p></div>
-    <div class="card"><h3>Clientes</h3><p id="clientes">0</p></div>
-  </div>
+@app.route('/api/login', methods=['POST'])
+def login():
+    data = request.get_json(silent=True) or {}
+    phone = str(data.get('phone') or '')
+    password = data.get('password') or ''
+    if phone in USERS_FIXOS and USERS_FIXOS[phone]['senha'] == password:
+        u = USERS_FIXOS[phone]
+        return jsonify({"success": True, "nome": u['nome'], "tipo": u['tipo'], "phone": phone})
+    if phone in CLIENTES and CLIENTES[phone]['senha'] == password:
+        return jsonify({"success": True, "nome": CLIENTES[phone]['nome'], "tipo": "cliente", "phone": phone})
+    return jsonify({"success": False, "message": "Telefone ou senha errada"}), 401
 
-  <h3>Produtos</h3>
-  <div id="lista-produtos"></div>
-</div>
+@app.route('/api/register', methods=['POST'])
+def register():
+    data = request.get_json(silent=True) or {}
+    phone = str(data.get('phone') or '')
+    password = data.get('password') or ''
+    nome = data.get('nome') or 'Cliente'
+    if not phone or not password:
+        return jsonify({"success": False, "message": "Falta telefone ou senha"}), 400
+    if phone in USERS_FIXOS or phone in CLIENTES:
+        return jsonify({"success": False, "message": "Este número já existe"}), 400
+    CLIENTES[phone] = {"senha": password, "nome": nome}
+    return jsonify({"success": True, "nome": nome, "tipo": "cliente"})
 
-<script src="app.js"></script>
-</body>
-</html>
+if __name__ == '__main__':
+    app.run(host='0.0.0.0', port=10000)
+Faz *Commit* no `app.py`.
+
+### PASSO 2 - Agora o `index.html`
+
+Apaga tudo no `index.html` e cola SÓ isto:
+<!DOCTYPE html><html lang="pt"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TONGAS BBQ</title><style>*{margin:0;padding:0;box-sizing:border-box;font-family:Arial}body{background:#f6f5fb}.login{min-height:100vh;display:flex;align-items:center;justify-content:center;background:#1a0b2e;padding:20px}.card{background:#fff;width:100%;max-width:400px;border-radius:20px;padding:28px}.logo{text-align:center;font-size:32px}.logo b{color:#ff5a00}.card h2{text-align:center;margin:10px 0 5px}.card p{text-align:center;color:#666;font-size:13px}input{width:100%;padding:13px;border:1px solid #ddd;border-radius:10px;margin-top:12px}button{width:100%;padding:14px;border:0;border-radius:10px;background:#ff5a00;color:#fff;font-weight:bold;margin-top:14px;cursor:pointer}.link{text-align:center;margin-top:12px;color:#6c2bd9;cursor:pointer;font-size:13px}.tabs{display:flex;gap:6px;margin-top:15px}.tab{flex:1;padding:9px;border-radius:20px;border:1px solid #ddd;background:#eee;cursor:pointer;font-size:12px}.tab.active{background:#6c2bd9;color:#fff}.dash{display:none;padding:16px;max-width:1100px;margin:auto}.top{display:flex;justify-content:space-between;align-items:center;background:#fff;padding:14px 18px;border-radius:14px}.top b{font-size:20px}.top b span{color:#ff5a00}.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:14px 0}.c{background:#fff;padding:16px;border-radius:14px}.c small{color:#888}.c h3{margin-top:6px}.c p{font-size:12px;color:green}.box{display:grid;grid-template-columns:1fr 340px;gap:12px}.list,.det{background:#fff;border-radius:14px;padding:16px}.row{display:flex;justify-content:space-between;padding:12px 0;border-bottom:1px solid #eee}.det{background:#2a1259;color:#fff}.det .total{display:flex;justify-content:space-between;margin-top:12px}.btn2{background:#fff;color:#2a1259}@media(max-width:700px){.cards{grid-template-columns:1fr 1fr}.box{grid-template-columns:1fr}}</style></head><body>
+<div class="login" id="loginBox"><div class="card"><div class="logo">🔥 <b>TONGAS</b> BBQ</div><h2 id="titulo">Entrar</h2><p>Sistema de Gestão • Matola</p><div class="tabs"><button class="tab active" onclick="setTipo('admin',this)">Admin</button><button class="tab" onclick="setTipo('funcionario',this)">Funcionário</button><button class="tab" onclick="setTipo('cliente',this)">Cliente</button></div><input id="nome" placeholder="Nome (só para criar conta cliente)" style="display:none"><input id="phone" placeholder="Telefone ex: 840000000"><input id="pass" type="password" placeholder="Senha"><button onclick="entrar()">Entrar</button><div class="link" onclick="toggleCriar()">Não tem conta? Criar conta Cliente</div><p id="msg" style="color:red;margin-top:10px"></p><p style="font-size:11px;color:#999;margin-top:10px">Admin: 840000000 / tongas2026<br>Funcionário: 841111111 / func2026</p></div></div>
+<div class="dash" id="dash"><div class="top"><div><b>🔥 TONGAS <span>BBQ</span></b><div style="font-size:12px;color:#666" id="userInfo"></div></div><button style="width:auto;padding:10px 16px;background:#eee;color:#000" onclick="location.reload()">Sair</button></div><div style="background:#fff;padding:14px;border-radius:14px;margin-top:12px">Visão Geral | Vendas | Faturas | Produtos | Clientes</div><div class="cards"><div class="c"><small>Em atraso</small><h3>0 MT</h3><p>0 faturas</p></div><div class="c"><small>A receber este mês</small><h3>0 MT</h3><p>0 faturas</p></div><div class="c"><small>Tempo médio</small><h3>0 dias</h3><p>para receber</p></div><div class="c"><small>Disponível</small><h3>0 MT</h3><p>para levantar</p></div></div><div class="box"><div class="list"><h3>Faturas / Pedidos</h3><div class="row"><span>#001 - Cliente Teste</span><b>0 MT</b></div><div class="row"><span>#002 - Cliente Teste</span><b>0 MT</b></div><p style="color:#888;font-size:13px;margin-top:10px">Ainda não há vendas. Cria o primeiro pedido.</p><button onclick="alert('Adicionar produto em breve - diz-me que produtos queres!')">+ Novo Pedido</button></div><div class="det"><h3>Detalhe da Fatura</h3><p style="font-size:13px;opacity:.8;margin-top:8px">Cliente Teste • 05 Dez 2026</p><div class="total"><span>Subtotal</span><b>0 MT</b></div><div class="total"><span>Taxa</span><b>0 MT</b></div><div class="total" style="font-size:18px"><span>Total</span><b>0 MT</b></div><div class="total"><span>Saldo</span><b>0 MT</b></div><button class="btn2" onclick="alert('Fatura paga!')">Marcar como Pago</button></div></div></div>
+<script>let tipo='admin',criar=false;function setTipo(t,el){tipo=t;document.querySelectorAll('.tab').forEach(b=>b.classList.remove('active'));el.classList.add('active');}function toggleCriar(){criar=!criar;document.getElementById('nome').style.display=criar?'block':'none';document.getElementById('titulo').innerText=criar?'Criar Conta Cliente':'Entrar';}async function entrar(){let phone=document.getElementById('phone').value,pass=document.getElementById('pass').value,nome=document.getElementById('nome').value;if(!phone||!pass){document.getElementById('msg').innerText='Preenche telefone e senha';return}let url=criar?'/api/register':'/api/login';let body=criar?{phone,password:pass,nome}:{phone,password:pass};let r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});let d=await r.json();if(!d.success){document.getElementById('msg').innerText=d.message;return}document.getElementById('loginBox').style.display='none';document.getElementById('dash').style.display='block';document.getElementById('userInfo').innerText=d.nome+' • '+d.tipo.toUpperCase()+' • '+phone;}</script></body></html>
