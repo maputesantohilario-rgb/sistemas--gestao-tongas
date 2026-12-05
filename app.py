@@ -1,58 +1,44 @@
-async function fazerLogin() {
-  const phone = document.getElementById('phone').value;
-  const password = document.getElementById('password').value;
-  const errorEl = document.getElementById('login-error');
+from flask import Flask, send_from_directory, jsonify, request
+import os
 
-  try {
-    const res = await fetch('/api/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ phone, password })
-    });
-    const data = await res.json();
+app = Flask(__name__, static_folder='static', static_url_path='/static')
 
-    if (data.success) {
-      localStorage.setItem('tongas_user', JSON.stringify(data.user));
-      mostrarDashboard(data.user);
-    } else {
-      errorEl.textContent = data.message || 'Erro ao entrar';
-    }
-  } catch (e) {
-    errorEl.textContent = 'Erro de conexão com servidor';
-  }
-}
+@app.route('/')
+def index():
+    # Abre a tua página principal
+    if os.path.exists('index.html'):
+        return send_from_directory('.', 'index.html')
+    return send_from_directory('static', 'index.html')
 
-function mostrarDashboard(user) {
-  document.getElementById('login-screen').classList.add('hidden');
-  document.getElementById('dashboard-screen').classList.remove('hidden');
-  document.getElementById('user-name').textContent = user.name;
-  carregarDados();
-}
+@app.route('/<path:path>')
+def serve_file(path):
+    # Serve os outros ficheiros (css, js, imagens)
+    if os.path.exists(path):
+        return send_from_directory('.', path)
+    return send_from_directory('static', path)
 
-async function carregarDados() {
-  try {
-    const dash = await (await fetch('/api/dashboard')).json();
-    document.getElementById('vendas').textContent = dash.vendas_hoje + ' MT';
-    document.getElementById('pedidos').textContent = dash.pedidos;
-    document.getElementById('produtos-count').textContent = dash.produtos;
-    document.getElementById('clientes').textContent = dash.clientes;
+@app.route('/api/login', methods=['POST'])
+def login():
+    data = request.get_json(silent=True) or {}
+    phone = data.get('phone') or data.get('telefone')
+    password = data.get('password') or data.get('senha')
+    if phone and password:
+        return jsonify({"success": True, "message": "Login ok"})
+    return jsonify({"success": False, "message": "Falta telefone ou senha"}), 400
 
-    const produtos = await (await fetch('/api/produtos')).json();
-    const lista = document.getElementById('lista-produtos');
-    lista.innerHTML = '';
-    produtos.forEach(p => {
-      const div = document.createElement('div');
-      div.className = 'produto';
-      div.innerHTML = '<span>' + p.nome + '</span><b>' + p.preco + ' MT</b>';
-      lista.appendChild(div);
-    });
-  } catch (e) {
-    console.log('Erro ao carregar dados', e);
-  }
-}
+if __name__ == '__main__':
+    app.run(host='0.0.0.0', port=10000)
+### Como colar:
 
-function sair() {
-  localStorage.removeItem('tongas_user');
-  document.getElementById('dashboard-screen').classList.add('hidden');
-  document.getElementById('login-screen').classList.remove('hidden');
-}
+*1.* No VS Code, abre o `app.py`
+*2.* Seleciona tudo `Ctrl + A` e apaga
+*3.* Cola esse código que te mandei
+*4.* Guarda `Ctrl + S`
+
+*5.* Depois faz push:
+git add app.py
+git commit -m "fix app.py para Flask"
+git push
+*6.* No Render, clica `Manual Deploy` > `Clear build cache & deploy`
+
+Quando fizeres o push, manda print do log novo. Vai aparecer `gunicorn` e depois `Live` verde.
