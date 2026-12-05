@@ -2,17 +2,20 @@ from flask import Flask, send_from_directory, jsonify, request
 import os
 app = Flask(__name__)
 
-# CONTAS FIXAS - NÃO PRECISAM CRIAR
 USERS_FIXOS = {
     "840000000": {"senha": "tongas2026", "nome": "Dono - Admin", "tipo": "admin"},
     "841111111": {"senha": "func2026", "nome": "Funcionário", "tipo": "funcionario"}
 }
-# CLIENTES QUE SE REGISTAM
 CLIENTES = {}
 
 @app.route('/')
 def index():
-    return send_from_directory('.', 'index.html')
+    # Procura o index em qualquer pasta
+    for pasta in ['.', 'static', 'templates']:
+        caminho = os.path.join(pasta, 'index.html')
+        if os.path.exists(caminho):
+            return send_from_directory(pasta, 'index.html')
+    return "index.html não encontrado! Verifica se está em static/ ou na raiz", 404
 
 @app.route('/api/login', methods=['POST'])
 def login():
