@@ -1,11 +1,2 @@
-fastapi
-uvicorn[standard]
-python-jose[cryptography]
-bcrypt==4.0.1
-SQLAlchemy
-fpdf2
-openpyxl
-python-dotenv
-pydantic
-python-multipart
-psycopg2-binary
+Flask==3.0.0
+gunicorn==21.2.0
