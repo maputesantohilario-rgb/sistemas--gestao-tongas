@@ -29,8 +29,13 @@ table{width:100%;border-collapse:collapse;margin-top:10px} td,th{padding:10px;te
 .badge{background:#ffe8d6;color:#ff5a00;padding:4px 9px;border-radius:20px;font-size:11px}
 .smallBtn{padding:8px 12px;border:0;border-radius:8px;background:#ff5a00;color:#fff;cursor:pointer;margin:2px}
 .smallBtn.dark{background:#1a1a1a}.smallBtn.green{background:#16a34a}
-.prod{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid #eee}
-@media(max-width:750px){.sidebar{position:static;width:100%}.main{margin-left:0}.cards{grid-template-columns:1fr 1fr}}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:14px}
+.cardProd{background:#1a1f2e;border-radius:14px;overflow:hidden;color:#fff;text-align:center;padding-bottom:14px}
+.cardProd img{width:100%;height:150px;object-fit:cover}
+.cardProd h4{margin:10px 0 4px}.cardProd p{font-size:12px;color:#ccc}
+.cardProd .preco{color:#ff7a00;font-weight:bold;font-size:18px;margin:8px 0}
+.cardProd button{background:#ff7a00;color:#fff;border:0;padding:9px 18px;border-radius:8px;cursor:pointer;font-weight:bold}
+@media(max-width:750px){.sidebar{position:static;width:100%}.main{margin-left:0}.cards,.grid{grid-template-columns:1fr 1fr}}
 </style></head><body>
 
 <!-- LOGIN -->
@@ -42,19 +47,17 @@ table{width:100%;border-collapse:collapse;margin-top:10px} td,th{padding:10px;te
 <button class="tab" onclick="setTipo('funcionario',this)">Funcionário</button>
 <button class="tab" onclick="setTipo('cliente',this)">Cliente</button>
 </div>
-
 <div class="subtabs" id="subtabsCliente" style="display:none">
 <button class="subtab active" id="stEntrar" onclick="setModo('entrar')">Entrar</button>
 <button class="subtab" id="stCriar" onclick="setModo('criar')">Criar conta</button>
 </div>
-
 <h2 id="titulo" style="text-align:center">Entrar como Admin</h2>
 <input id="nome" placeholder="Nome completo (só para criar conta)" style="display:none">
 <input id="phone" placeholder="Telefone ex: 840000000">
 <input id="pass" type="password" placeholder="Código / Senha">
 <button class="btn" id="btnPrincipal" onclick="entrar()">Entrar</button>
 <p id="msg" style="color:red;margin-top:12px;text-align:center;font-size:13px"></p>
-<p style="font-size:11px;color:#999;text-align:center;margin-top:10px">Admin: 840000000 / tongas2026<br>Funcionário: 841111111 / func2026<br><span id="dicaCliente" style="display:none">Cliente: usa o teu número. Se for novo, cria conta.</span></p>
+<p style="font-size:11px;color:#999;text-align:center;margin-top:10px">Admin: 840000000 / tongas2026<br>Funcionário: 841111111 / func2026</p>
 </div></div>
 
 <!-- DASHBOARD -->
@@ -73,140 +76,115 @@ table{width:100%;border-collapse:collapse;margin-top:10px} td,th{padding:10px;te
 <div class="top"><div><h2 id="tituloDash">Dashboard</h2><p style="font-size:12px;color:#666" id="subDash">Visão geral • Hoje</p></div>
 <button class="smallBtn dark" onclick="showView('cardView',document.getElementById('mCard'))">+ Novo Pedido</button></div>
 
-<!-- VIEW DASHBOARD -->
 <div id="dashView">
 <div class="cards">
 <div class="c"><small>Vendas Hoje</small><h3 id="vHoje">0 MT</h3><p style="color:green;font-size:12px" id="vHojeQtd">0 pedidos</p></div>
-<div class="c"><small>Vendas do Mês</small><h3 id="vMes">0 MT</h3><p style="font-size:12px;color:#888">Total</p></div>
-<div class="c"><small>Novos Pedidos</small><h3 id="vPed">0</h3><p style="font-size:12px;color:#888">Hoje</p></div>
-<div class="c"><small>Receita Média</small><h3 id="vMedia">0 MT</h3><p style="font-size:12px;color:#888">por pedido</p></div>
+<div class="c"><small>Vendas do Mês</small><h3 id="vMes">0 MT</h3></div>
+<div class="c"><small>Novos Pedidos</small><h3 id="vPed">0</h3></div>
+<div class="c"><small>Receita Média</small><h3 id="vMedia">0 MT</h3></div>
 </div>
 <div class="box"><h3>Pedidos Recentes</h3><div id="tabelaPedidos"></div></div>
 </div>
 
-<!-- VIEW PRODUTOS -->
-<div id="prodView" style="display:none"><div class="box">
-<h3>Produtos</h3><p style="font-size:12px;color:#888" id="infoProd">Só Admin pode adicionar / apagar.</p>
-<div id="listaProd"></div>
-<div id="addProd" style="margin-top:14px"><input id="novoNome" placeholder="Nome do produto ex: Frango BBQ"><input id="novoPreco" type="number" placeholder="Preço em MT ex: 350"><button class="btn" onclick="addProduto()">Adicionar Produto</button></div>
-</div></div>
+<!-- PRODUTOS COM FOTO -->
+<div id="prodView" style="display:none"><div class="box"><h3>Produtos</h3><div id="listaProd" class="grid"></div>
 
-<!-- VIEW PEDIDOS -->
+<div id="addProd" style="margin-top:14px;border-top:1px solid #eee;padding-top:14px">
+<h3>➕ Adicionar Produto</h3>
+<input id="novoNome" placeholder="Nome ex: Frango BBQ">
+<input id="novoPreco" type="number" placeholder="Preço MT ex: 350">
+<input id="novoStock" type="number" placeholder="Stock ex: 25">
+<select id="novoCat"><option>Comida</option><option>Bebidas</option></select>
+<p style="font-size:13px;margin-top:12px;font-weight:bold">📷 Foto do Produto:</p>
+<input id="novoFoto" type="file" accept="image/*" onchange="previewFoto(event)">
+<img id="previewImg" style="width:100%;height:180px;object-fit:cover;border-radius:12px;display:none;margin-top:8px">
+<button class="btn" onclick="addProduto()">Adicionar Produto</button>
+</div></div></div>
+
 <div id="pedView" style="display:none"><div class="box"><h3>Todos os Pedidos</h3><div id="tabelaTodosPedidos"></div></div></div>
+<div id="cliView" style="display:none"><div class="box"><h3>Clientes</h3><div id="tabelaClientes"></div></div></div>
 
-<!-- VIEW CLIENTES -->
-<div id="cliView" style="display:none"><div class="box"><h3>Clientes Registados</h3><div id="tabelaClientes"></div></div></div>
+<div id="cardView" style="display:none"><div class="box"><h3>🍔 Cardápio</h3><div id="listaCard" class="grid"></div>
+<div style="margin-top:14px"><b>Carrinho: <span id="totalCarrinho">0 MT</span></b><br><button class="smallBtn green" onclick="finalizarPedido()">Finalizar Pedido</button> <button class="smallBtn dark" onclick="limparCarrinho()">Limpar</button><p id="msgCarrinho" style="font-size:12px;color:green;margin-top:6px"></p></div></div></div>
 
-<!-- VIEW CARDAPIO -->
-<div id="cardView" style="display:none"><div class="box"><h3>🍔 Cardápio - Fazer Pedido</h3><div id="listaCard"></div>
-<div style="margin-top:14px"><b>Carrinho: <span id="totalCarrinho">0 MT</span></b><br><button class="smallBtn green" onclick="finalizarPedido()">Finalizar Pedido</button> <button class="smallBtn dark" onclick="limparCarrinho()">Limpar</button><p id="msgCarrinho" style="font-size:12px;color:green;margin-top:6px"></p></div>
-</div></div>
-
-<!-- VIEW CONFIG -->
-<div id="confView" style="display:none"><div class="box"><h3>Configurações</h3><p style="font-size:13px">Loja: TONGAS BBQ - Matola<br>Moeda: MT (Meticais)<br>Admin: 840000000<br>Funcionário: 841111111</p><p style="font-size:12px;color:#888;margin-top:8px">Só Admin vê esta página.</p></div></div>
-
+<div id="confView" style="display:none"><div class="box"><h3>Configurações</h3><p>TONGAS BBQ - Matola • Moeda MT</p></div></div>
 </div></div>
 
 <script>
 let tipo='admin', modo='entrar';
 let CLIENTES = JSON.parse(localStorage.getItem('tongas_clientes')||'{}');
-let PRODUTOS = JSON.parse(localStorage.getItem('tongas_produtos')||'[{"nome":"Frango BBQ","preco":350},{"nome":"Burger Tongas","preco":450},{"nome":"Prego no Pão","preco":300},{"nome":"Fanta 500ml","preco":80}]');
+let PRODUTOS = JSON.parse(localStorage.getItem('tongas_produtos')||'[]');
+if(PRODUTOS.length===0){
+PRODUTOS=[
+{nome:"Batatas Fritas",preco:180,stock:38,cat:"Comida",img:"https://images.unsplash.com/photo-1573080496219-bb080dd4f877?w=600"},
+{nome:"Batido Pulso Runner",preco:250,stock:20,cat:"Bebidas",img:"https://images.unsplash.com/photo-1572490122747-3968b75cc699?w=600"},
+{nome:"Coca-Cola Lata",preco:120,stock:40,cat:"Bebidas",img:"https://images.unsplash.com/photo-1629203851122-3726ecdf080e?w=600"},
+{nome:"Hambúrguer",preco:350,stock:25,cat:"Comida",img:"https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=600"},
+{nome:"Sanduíche",preco:200,stock:30,cat:"Comida",img:"https://images.unsplash.com/photo-1528735602780-2552fd46c7af?w=600"},
+{nome:"Tosta Mista",preco:180,stock:22,cat:"Comida",img:"https://images.unsplash.com/photo-1521305916504-4a1121188589?w=600"},
+{nome:"Sumo de Laranja",preco:150,stock:35,cat:"Bebidas",img:"https://images.unsplash.com/photo-1600271886742-f049cd451bba?w=600"},
+{nome:"Frango BBQ",preco:350,stock:28,cat:"Comida",img:"https://images.unsplash.com/photo-1598103442097-8b74394b95c6?w=600"}
+];}
 let PEDIDOS = JSON.parse(localStorage.getItem('tongas_pedidos')||'[]');
 let carrinho=[]; let userAtual={nome:'',phone:'',role:''};
+let fotoTemp = "";
 function save(){localStorage.setItem('tongas_clientes',JSON.stringify(CLIENTES));localStorage.setItem('tongas_produtos',JSON.stringify(PRODUTOS));localStorage.setItem('tongas_pedidos',JSON.stringify(PEDIDOS));}
-function setTipo(t,el){
-  tipo=t; modo='entrar';
-  document.querySelectorAll('.tab').forEach(b=>b.classList.remove('active'));el.classList.add('active');
-  document.getElementById('nome').style.display='none';
-  document.getElementById('titulo').innerText = t==='admin'?'Entrar como Admin':t==='funcionario'?'Entrar como Funcionário':'Entrar como Cliente';
-  document.getElementById('btnPrincipal').innerText='Entrar';
-  document.getElementById('subtabsCliente').style.display = t==='cliente'?'flex':'none';
-  document.getElementById('dicaCliente').style.display = t==='cliente'?'inline':'none';
-  document.getElementById('msg').innerText='';
-  setModo('entrar');
-}
-function setModo(m){
-  if(tipo!=='cliente') return;
-  modo=m;
-  document.getElementById('stEntrar').classList.toggle('active',m==='entrar');
-  document.getElementById('stCriar').classList.toggle('active',m==='criar');
-  document.getElementById('nome').style.display = m==='criar'?'block':'none';
-  document.getElementById('btnPrincipal').innerText = m==='criar'?'Criar Conta Cliente':'Entrar';
-  document.getElementById('titulo').innerText = m==='criar'?'Criar Conta Cliente':'Entrar como Cliente';
-  document.getElementById('msg').innerText='';
-}
-async function entrar(){
-  let phone=document.getElementById('phone').value.trim();
-  let pass=document.getElementById('pass').value.trim();
-  let nome=document.getElementById('nome').value.trim();
-  let msg=document.getElementById('msg');
-  if(!phone||!pass){msg.innerText='Preenche telefone e código';return}
-  if(tipo==='admin'){
-    if(phone==='840000000'&&pass==='tongas2026'){mostrarDash('Dono - Admin',phone,'admin');return}
-    msg.innerText='Código de Admin errado';return;
-  }
-  if(tipo==='funcionario'){
-    if(phone==='841111111'&&pass==='func2026'){mostrarDash('Funcionário',phone,'funcionario');return}
-    msg.innerText='Código de Funcionário errado';return;
-  }
-  // CLIENTE
-  if(modo==='criar'){
-    if(phone==='840000000'||phone==='841111111'||CLIENTES[phone]){msg.innerText='Este número já tem conta. Faz login!';setModo('entrar');return}
-    if(!nome){msg.innerText='Escreve o teu nome para criar conta';return}
-    try{let r=await fetch('/api/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone,password:pass,nome})});let d=await r.json();if(!d.success){msg.innerText=d.message;return}}catch(e){}
-    CLIENTES[phone]={senha:pass,nome};save();mostrarDash(nome,phone,'cliente');return;
-  } else {
-    // ENTRAR
-    if(!CLIENTES[phone]){
-      // tenta servidor
-      try{let r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone,password:pass})});let d=await r.json();if(d.success){mostrarDash(d.nome,phone,'cliente');return}}catch(e){}
-      msg.innerText='Este número não tem conta. Clica em Criar conta.';setModo('criar');return;
-    }
-    if(CLIENTES[phone].senha!==pass){msg.innerText='Código errado';return}
-    mostrarDash(CLIENTES[phone].nome,phone,'cliente');return;
-  }
-}
-function mostrarDash(nome,phone,role){
-  userAtual={nome,phone,role};
-  document.getElementById('loginBox').style.display='none';
-  document.getElementById('dash').style.display='block';
-  document.getElementById('userInfo').innerText=nome+' • '+role.toUpperCase()+' • '+phone;
-  document.getElementById('tituloDash').innerText = role==='admin'?'Dashboard Admin - Dono':role==='funcionario'?'Dashboard Funcionário':'Dashboard Cliente - Meus Pedidos';
-  document.getElementById('subDash').innerText = role==='cliente'?'Vê o cardápio e faz o teu pedido':'Visão geral • Hoje';
-  // Permissões
-  if(role==='funcionario'){document.getElementById('mConf').style.display='none';document.getElementById('addProd').style.display='none';document.getElementById('infoProd').innerText='Funcionário só pode ver produtos.'}
-  if(role==='cliente'){document.getElementById('mConf').style.display='none';document.getElementById('mCli').style.display='none';document.getElementById('addProd').style.display='none';showView('cardView',document.getElementById('mCard'));}
-  if(role==='admin'){document.getElementById('addProd').style.display='block'}
-  renderAll();
-}
-function showView(id,el){
-  ['dashView','prodView','pedView','cliView','cardView','confView'].forEach(v=>document.getElementById(v).style.display='none');
-  document.getElementById(id).style.display='block';
-  document.querySelectorAll('.sidebar a').forEach(a=>a.classList.remove('active')); if(el)el.classList.add('active');
-  renderAll();
-}
+function setTipo(t,el){tipo=t;modo='entrar';document.querySelectorAll('.tab').forEach(b=>b.classList.remove('active'));el.classList.add('active');document.getElementById('nome').style.display='none';document.getElementById('titulo').innerText=t==='admin'?'Entrar como Admin':t==='funcionario'?'Entrar como Funcionário':'Entrar como Cliente';document.getElementById('btnPrincipal').innerText='Entrar';document.getElementById('subtabsCliente').style.display=t==='cliente'?'flex':'none';document.getElementById('msg').innerText='';setModo('entrar');}
+function setModo(m){if(tipo!=='cliente')return;modo=m;document.getElementById('stEntrar').classList.toggle('active',m==='entrar');document.getElementById('stCriar').classList.toggle('active',m==='criar');document.getElementById('nome').style.display=m==='criar'?'block':'none';document.getElementById('btnPrincipal').innerText=m==='criar'?'Criar Conta Cliente':'Entrar';document.getElementById('titulo').innerText=m==='criar'?'Criar Conta Cliente':'Entrar como Cliente';document.getElementById('msg').innerText='';}
+async function entrar(){let phone=document.getElementById('phone').value.trim();let pass=document.getElementById('pass').value.trim();let nome=document.getElementById('nome').value.trim();let msg=document.getElementById('msg');if(!phone||!pass){msg.innerText='Preenche telefone e código';return}
+if(tipo==='admin'){if(phone==='840000000'&&pass==='tongas2026'){mostrarDash('Dono - Admin',phone,'admin');return}msg.innerText='Código de Admin errado';return}
+if(tipo==='funcionario'){if(phone==='841111111'&&pass==='func2026'){mostrarDash('Funcionário',phone,'funcionario');return}msg.innerText='Código de Funcionário errado';return}
+if(modo==='criar'){if(phone==='840000000'||phone==='841111111'||CLIENTES[phone]){msg.innerText='Este número já tem conta. Faz login!';setModo('entrar');return}if(!nome){msg.innerText='Escreve o teu nome';return}try{let r=await fetch('/api/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone,password:pass,nome})});let d=await r.json();if(!d.success){msg.innerText=d.message;return}}catch(e){}CLIENTES[phone]={senha:pass,nome};save();mostrarDash(nome,phone,'cliente');return;}
+else{if(!CLIENTES[phone]){try{let r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone,password:pass})});let d=await r.json();if(d.success){mostrarDash(d.nome,phone,'cliente');return}}catch(e){}msg.innerText='Este número não tem conta. Clica em Criar conta.';setModo('criar');return}if(CLIENTES[phone].senha!==pass){msg.innerText='Código errado';return}mostrarDash(CLIENTES[phone].nome,phone,'cliente');return;}}
+function mostrarDash(nome,phone,role){userAtual={nome,phone,role};document.getElementById('loginBox').style.display='none';document.getElementById('dash').style.display='block';document.getElementById('userInfo').innerText=nome+' • '+role.toUpperCase()+' • '+phone;document.getElementById('tituloDash').innerText=role==='admin'?'Dashboard Admin - Dono':role==='funcionario'?'Dashboard Funcionário':'Dashboard Cliente - Meus Pedidos';if(role==='funcionario'){document.getElementById('mConf').style.display='none';document.getElementById('addProd').style.display='none';}if(role==='cliente'){document.getElementById('mConf').style.display='none';document.getElementById('mCli').style.display='none';document.getElementById('addProd').style.display='none';showView('cardView',document.getElementById('mCard'));}renderAll();}
+function showView(id,el){['dashView','prodView','pedView','cliView','cardView','confView'].forEach(v=>document.getElementById(v).style.display='none');document.getElementById(id).style.display='block';document.querySelectorAll('.sidebar a').forEach(a=>a.classList.remove('active'));if(el)el.classList.add('active');renderAll();}
+function cardHTML(p,i,botao){return `<div class="cardProd"><img src="${p.img}"><h4>${p.nome}</h4><p>${p.cat} | Stock: ${p.stock}</p><div class="preco">${p.preco} MT</div>${botao}</div>`}
 function renderAll(){
-  let total=0, hoje=0, qtd=0;
-  PEDIDOS.forEach(p=>{total+=p.total; hoje+=p.total; qtd++});
-  let meus = userAtual.role==='cliente' ? PEDIDOS.filter(p=>p.phone===userAtual.phone) : PEDIDOS;
-  if(userAtual.role==='cliente'){let t=0;meus.forEach(p=>t+=p.total);document.getElementById('vHoje').innerText=t+' MT';document.getElementById('vHojeQtd').innerText=meus.length+' pedidos teus';document.getElementById('vMes').innerText=t+' MT';document.getElementById('vPed').innerText=meus.length;document.getElementById('vMedia').innerText=(meus.length?Math.round(t/meus.length):0)+' MT';}
-  else{document.getElementById('vHoje').innerText=hoje+' MT';document.getElementById('vHojeQtd').innerText=qtd+' pedidos';document.getElementById('vMes').innerText=total+' MT';document.getElementById('vPed').innerText=qtd;document.getElementById('vMedia').innerText=(qtd?Math.round(total/qtd):0)+' MT';}
-  let html='<table><tr><th>Pedido</th><th>Cliente</th><th>Total</th><th>Status</th><th></th></tr>';
-  if(meus.length===0) html+='<tr><td colspan=5>Nenhum pedido ainda</td></tr>';
-  meus.slice(-10).reverse().forEach((p,i)=>{html+=`<tr><td>#${p.id}</td><td>${p.cliente}</td><td>${p.total} MT</td><td><span class="badge">${p.status}</span></td><td>${userAtual.role!=='cliente'?`<button class="smallBtn green" onclick="mudarStatus(${p.id})">Concluir</button>`:''}</td></tr>`});
-  html+='</table>';
-  document.getElementById('tabelaPedidos').innerHTML=html;
-  document.getElementById('tabelaTodosPedidos').innerHTML=html;
-  let cHtml='<table><tr><th>Nome</th><th>Telefone</th></tr>'; Object.keys(CLIENTES).forEach(k=>{cHtml+=`<tr><td>${CLIENTES[k].nome}</td><td>${k}</td></tr>`}); if(Object.keys(CLIENTES).length===0)cHtml+='<tr><td colspan=2>Nenhum cliente ainda</td></tr>'; cHtml+='</table>';
-  document.getElementById('tabelaClientes').innerHTML=cHtml;
-  let pHtml=''; PRODUTOS.forEach((p,i)=>{pHtml+=`<div class="prod"><span>${p.nome} - <b>${p.preco} MT</b></span><span>${userAtual.role==='admin'?`<button class="smallBtn" onclick="apagarProduto(${i})">Apagar</button>`:''}</span></div>`}); document.getElementById('listaProd').innerHTML=pHtml;
-  let cardHtml=''; PRODUTOS.forEach((p,i)=>{cardHtml+=`<div class="prod"><span>${p.nome} - <b>${p.preco} MT</b></span><button class="smallBtn" onclick="addCarrinho(${i})">+ Pedir</button></div>`}); document.getElementById('listaCard').innerHTML=cardHtml;
-  let tot=0; carrinho.forEach(i=>tot+=PRODUTOS[i].preco); document.getElementById('totalCarrinho').innerText=tot+' MT';
+let total=0,qtd=0;PEDIDOS.forEach(p=>{total+=p.total;qtd++});
+let meus=userAtual.role==='cliente'?PEDIDOS.filter(p=>p.phone===userAtual.phone):PEDIDOS;
+if(userAtual.role==='cliente'){let t=0;meus.forEach(p=>t+=p.total);document.getElementById('vHoje').innerText=t+' MT';document.getElementById('vHojeQtd').innerText=meus.length+' pedidos teus';document.getElementById('vMes').innerText=t+' MT';document.getElementById('vPed').innerText=meus.length;document.getElementById('vMedia').innerText=(meus.length?Math.round(t/meus.length):0)+' MT';}
+else{document.getElementById('vHoje').innerText=total+' MT';document.getElementById('vHojeQtd').innerText=qtd+' pedidos';document.getElementById('vMes').innerText=total+' MT';document.getElementById('vPed').innerText=qtd;document.getElementById('vMedia').innerText=(qtd?Math.round(total/qtd):0)+' MT';}
+let html='<table><tr><th>Pedido</th><th>Cliente</th><th>Total</th><th>Status</th><th></th></tr>';if(meus.length===0)html+='<tr><td colspan=5>Nenhum pedido ainda</td></tr>';meus.slice(-10).reverse().forEach(p=>{html+=`<tr><td>#${p.id}</td><td>${p.cliente}</td><td>${p.total} MT</td><td><span class="badge">${p.status}</span></td><td>${userAtual.role!=='cliente'?`<button class="smallBtn green" onclick="mudarStatus(${p.id})">Concluir</button>`:''}</td></tr>`});html+='</table>';document.getElementById('tabelaPedidos').innerHTML=html;document.getElementById('tabelaTodosPedidos').innerHTML=html;
+let cHtml='<table><tr><th>Nome</th><th>Telefone</th></tr>';Object.keys(CLIENTES).forEach(k=>{cHtml+=`<tr><td>${CLIENTES[k].nome}</td><td>${k}</td></tr>`});if(Object.keys(CLIENTES).length===0)cHtml+='<tr><td colspan=2>Nenhum cliente ainda</td></tr>';cHtml+='</table>';document.getElementById('tabelaClientes').innerHTML=cHtml;
+let pHtml='';PRODUTOS.forEach((p,i)=>{pHtml+=cardHTML(p,i, userAtual.role==='admin'?`<button onclick="apagarProduto(${i})">Apagar</button>`:`<button onclick="addCarrinho(${i})">Adicionar</button>`)});
+document.getElementById('listaProd').innerHTML=pHtml;
+let cardHtml='';PRODUTOS.forEach((p,i)=>{cardHtml+=cardHTML(p,i,`<button onclick="addCarrinho(${i})">Adicionar</button>`)});
+document.getElementById('listaCard').innerHTML=cardHtml;
+let tot=0;carrinho.forEach(i=>tot+=PRODUTOS[i].preco);document.getElementById('totalCarrinho').innerText=tot+' MT';
 }
-function addProduto(){let n=document.getElementById('novoNome').value.trim();let pr=parseInt(document.getElementById('novoPreco').value);if(!n||!pr){alert('Preenche nome e preço');return}PRODUTOS.push({nome:n,preco:pr});save();renderAll();document.getElementById('novoNome').value='';document.getElementById('novoPreco').value='';}
-function apagarProduto(i){if(userAtual.role!=='admin'){alert('Só Admin pode apagar');return}PRODUTOS.splice(i,1);save();renderAll();}
-function addCarrinho(i){carrinho.push(i);renderAll();document.getElementById('msgCarrinho').innerText='Adicionado: '+PRODUTOS[i].nome;}
+// --- NOVO: FOTO DO PRODUTO ---
+function previewFoto(e){
+  let file = e.target.files[0];
+  if(!file) return;
+  let reader = new FileReader();
+  reader.onload = function(ev){
+    fotoTemp = ev.target.result;
+    let img = document.getElementById('previewImg');
+    img.src = fotoTemp;
+    img.style.display = 'block';
+  };
+  reader.readAsDataURL(file);
+}
+function addProduto(){
+  let n=document.getElementById('novoNome').value.trim();
+  let pr=parseInt(document.getElementById('novoPreco').value);
+  let st=parseInt(document.getElementById('novoStock').value||'10');
+  let cat=document.getElementById('novoCat').value;
+  if(!n||!pr){alert('Preenche nome e preço');return}
+  if(!fotoTemp){alert('Escolhe a foto do produto');return}
+  PRODUTOS.push({nome:n,preco:pr,stock:st,cat:cat,img:fotoTemp});
+  save();renderAll();
+  document.getElementById('novoNome').value='';
+  document.getElementById('novoPreco').value='';
+  document.getElementById('novoStock').value='';
+  document.getElementById('novoFoto').value='';
+  document.getElementById('previewImg').style.display='none';
+  fotoTemp="";
+  alert('Produto adicionado com foto! ✅');
+}
+function apagarProduto(i){if(userAtual.role!=='admin'){alert('Só Admin');return}PRODUTOS.splice(i,1);save();renderAll();}
+function addCarrinho(i){if(PRODUTOS[i].stock<=0){alert('Sem stock');return}carrinho.push(i);renderAll();document.getElementById('msgCarrinho').innerText='Adicionado: '+PRODUTOS[i].nome;}
 function limparCarrinho(){carrinho=[];renderAll();}
-function finalizarPedido(){if(carrinho.length===0){alert('Carrinho vazio');return}let total=0;let nomes=[];carrinho.forEach(i=>{total+=PRODUTOS[i].preco;nomes.push(PRODUTOS[i].nome)});let id=Date.now()%100000;PEDIDOS.push({id,cliente:userAtual.nome,phone:userAtual.phone,total,status:'Pendente',itens:nomes});save();carrinho=[];renderAll();document.getElementById('msgCarrinho').innerText='Pedido #'+id+' criado! Total '+total+' MT';showView('pedView',document.getElementById('mPed'));}
+function finalizarPedido(){if(carrinho.length===0){alert('Carrinho vazio');return}let total=0,nomes=[];carrinho.forEach(i=>{total+=PRODUTOS[i].preco;nomes.push(PRODUTOS[i].nome);PRODUTOS[i].stock--});let id=Date.now()%100000;PEDIDOS.push({id,cliente:userAtual.nome,phone:userAtual.phone,total,status:'Pendente',itens:nomes});save();carrinho=[];renderAll();document.getElementById('msgCarrinho').innerText='Pedido #'+id+' criado!';showView('pedView',document.getElementById('mPed'));}
 function mudarStatus(id){let p=PEDIDOS.find(x=>x.id===id);if(p){p.status=p.status==='Pendente'?'Concluído':'Pendente';save();renderAll();}}
 </script></body></html>
