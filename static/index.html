@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>TONGAS BBQ</title>
+<title>TONY BURGUER</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box;font-family:Arial}
 body{background:#f5f1e8}
@@ -39,7 +39,7 @@ table{width:100%;border-collapse:collapse;margin-top:10px} td,th{padding:10px;te
 </style></head><body>
 
 <div class="login-wrap" id="loginBox"><div class="login-box">
-<div class="logo"><span>TONGAS</span> BBQ</div>
+<div class="logo"><span>TONY</span> BURGUER</div>
 <p style="text-align:center;color:#666;font-size:13px">Gestao Comercial - Matola</p>
 <div class="tabs">
 <button class="tab active" onclick="setTipo('admin',this)">Admin</button>
@@ -56,12 +56,12 @@ table{width:100%;border-collapse:collapse;margin-top:10px} td,th{padding:10px;te
 <input id="pass" type="password" placeholder="Codigo / Senha">
 <button class="btn" id="btnPrincipal" onclick="entrar()">Entrar</button>
 <p id="msg" style="color:red;margin-top:12px;text-align:center;font-size:13px"></p>
-<p style="font-size:11px;color:#999;text-align:center;margin-top:10px">Admin: 840000000 / tongas2026<br>Funcionario: 841111111 / func2026</p>
+<p style="font-size:11px;color:#999;text-align:center;margin-top:10px">Admin: 840000000 / tony2026<br>Funcionario: 841111111 / func2026</p>
 </div></div>
 
 <div class="dash" id="dash">
 <div class="sidebar">
-<h2>TONGAS</h2><p id="userInfo" style="font-size:12px;color:#aaa;margin:8px 0"></p>
+<h2>TONY</h2><p id="userInfo" style="font-size:12px;color:#aaa;margin:8px 0"></p>
 <a class="active" id="mDash" onclick="showView('dashView',this)">Dashboard</a>
 <a id="mProd" onclick="showView('prodView',this)">Produtos</a>
 <a id="mPed" onclick="showView('pedView',this)">Pedidos</a>
@@ -103,14 +103,14 @@ table{width:100%;border-collapse:collapse;margin-top:10px} td,th{padding:10px;te
 <div id="cardView" style="display:none"><div class="box"><h3>Cardapio</h3><div id="listaCard" class="grid"></div>
 <div style="margin-top:14px"><b>Carrinho: <span id="totalCarrinho">0 MT</span></b><br><button class="smallBtn green" onclick="finalizarPedido()">Finalizar Pedido</button> <button class="smallBtn dark" onclick="limparCarrinho()">Limpar</button><p id="msgCarrinho" style="font-size:12px;color:green;margin-top:6px"></p></div></div></div>
 
-<div id="confView" style="display:none"><div class="box"><h3>Configuracoes</h3><p>TONGAS BBQ - Matola - Moeda MT</p></div></div>
+<div id="confView" style="display:none"><div class="box"><h3>Configuracoes</h3><p>TONY BURGUER - Matola - Moeda MT</p></div></div>
 </div></div>
 
 <script>
 let tipo='admin', modo='entrar';
 let ADMIN_WHATSAPP = "258870519570";
-let CLIENTES = JSON.parse(localStorage.getItem('tongas_clientes')||'{}');
-let PRODUTOS = JSON.parse(localStorage.getItem('tongas_produtos')||'[]');
+let CLIENTES = JSON.parse(localStorage.getItem('tony_clientes')||'{}');
+let PRODUTOS = JSON.parse(localStorage.getItem('tony_produtos')||'[]');
 if(PRODUTOS.length===0){
 PRODUTOS=[
 {nome:"Batatas Fritas",preco:180,stock:38,cat:"Comida",img:"https://images.unsplash.com/photo-1573080496219-bb080dd4f877?w=600"},
@@ -122,14 +122,14 @@ PRODUTOS=[
 {nome:"Sumo de Laranja",preco:150,stock:35,cat:"Bebidas",img:"https://images.unsplash.com/photo-1600271886742-f049cd451bba?w=600"},
 {nome:"Frango BBQ",preco:350,stock:28,cat:"Comida",img:"https://images.unsplash.com/photo-1598103442097-8b74394b95c6?w=600"}
 ];}
-let PEDIDOS = JSON.parse(localStorage.getItem('tongas_pedidos')||'[]');
+let PEDIDOS = JSON.parse(localStorage.getItem('tony_pedidos')||'[]');
 let carrinho=[]; let userAtual={nome:'',phone:'',role:''};
 let fotoTemp = "";
-function save(){localStorage.setItem('tongas_clientes',JSON.stringify(CLIENTES));localStorage.setItem('tongas_produtos',JSON.stringify(PRODUTOS));localStorage.setItem('tongas_pedidos',JSON.stringify(PEDIDOS));}
+function save(){localStorage.setItem('tony_clientes',JSON.stringify(CLIENTES));localStorage.setItem('tony_produtos',JSON.stringify(PRODUTOS));localStorage.setItem('tony_pedidos',JSON.stringify(PEDIDOS));}
 function setTipo(t,el){tipo=t;modo='entrar';document.querySelectorAll('.tab').forEach(b=>b.classList.remove('active'));el.classList.add('active');document.getElementById('nome').style.display='none';document.getElementById('titulo').innerText=t==='admin'?'Entrar como Admin':t==='funcionario'?'Entrar como Funcionario':'Entrar como Cliente';document.getElementById('btnPrincipal').innerText='Entrar';document.getElementById('subtabsCliente').style.display=t==='cliente'?'flex':'none';document.getElementById('msg').innerText='';setModo('entrar');}
 function setModo(m){if(tipo!=='cliente')return;modo=m;document.getElementById('stEntrar').classList.toggle('active',m==='entrar');document.getElementById('stCriar').classList.toggle('active',m==='criar');document.getElementById('nome').style.display=m==='criar'?'block':'none';document.getElementById('btnPrincipal').innerText=m==='criar'?'Criar Conta Cliente':'Entrar';document.getElementById('titulo').innerText=m==='criar'?'Criar Conta Cliente':'Entrar como Cliente';document.getElementById('msg').innerText='';}
 async function entrar(){let phone=document.getElementById('phone').value.trim();let pass=document.getElementById('pass').value.trim();let nome=document.getElementById('nome').value.trim();let msg=document.getElementById('msg');if(!phone||!pass){msg.innerText='Preenche telefone e codigo';return}
-if(tipo==='admin'){if(phone==='840000000'&&pass==='tongas2026'){mostrarDash('Dono - Admin',phone,'admin');return}msg.innerText='Codigo de Admin errado';return}
+if(tipo==='admin'){if(phone==='840000000'&&pass==='tony2026'){mostrarDash('Dono - Admin',phone,'admin');return}msg.innerText='Codigo de Admin errado';return}
 if(tipo==='funcionario'){if(phone==='841111111'&&pass==='func2026'){mostrarDash('Funcionario',phone,'funcionario');return}msg.innerText='Codigo de Funcionario errado';return}
 if(modo==='criar'){if(phone==='840000000'||phone==='841111111'||CLIENTES[phone]){msg.innerText='Este numero ja tem conta. Faz login!';setModo('entrar');return}if(!nome){msg.innerText='Escreve o teu nome';return}try{let r=await fetch('/api/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone,password:pass,nome})});let d=await r.json();if(!d.success){msg.innerText=d.message;return}}catch(e){}CLIENTES[phone]={senha:pass,nome};save();mostrarDash(nome,phone,'cliente');return;}
 else{if(!CLIENTES[phone]){try{let r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone,password:pass})});let d=await r.json();if(d.success){mostrarDash(d.nome,phone,'cliente');return}}catch(e){}msg.innerText='Este numero nao tem conta. Clica em Criar conta.';setModo('criar');return}if(CLIENTES[phone].senha!==pass){msg.innerText='Codigo errado';return}mostrarDash(CLIENTES[phone].nome,phone,'cliente');return;}}
@@ -188,7 +188,7 @@ function finalizarPedido(){
   PEDIDOS.push({id,cliente:userAtual.nome,phone:userAtual.phone,total,status:'Pendente',itens:nomes});
   save();carrinho=[];renderAll();
   document.getElementById('msgCarrinho').innerText='Pedido #'+id+' criado!';
-  let msg = "NOVO PEDIDO TONGAS BBQ\n";
+  let msg = "NOVO PEDIDO TONY BURGUER\n";
   msg += "Pedido #" + id + "\n";
   msg += "Cliente: " + userAtual.nome + "\n";
   msg += "Telefone: " + userAtual.phone + "\n";
