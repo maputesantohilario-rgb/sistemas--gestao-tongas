@@ -1,49 +1,58 @@
-from flask import Flask, jsonify, request, send_from_directory
-import os
+async function fazerLogin() {
+  const phone = document.getElementById('phone').value;
+  const password = document.getElementById('password').value;
+  const errorEl = document.getElementById('login-error');
 
-app = Flask(__name__, static_folder='static', static_url_path='')
+  try {
+    const res = await fetch('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phone, password })
+    });
+    const data = await res.json();
 
-# Utilizador fixo para teste
-USERS = {
-    "840000000": {"password": "Tongas12345", "name": "Admin Tongas", "role": "admin"}
+    if (data.success) {
+      localStorage.setItem('tongas_user', JSON.stringify(data.user));
+      mostrarDashboard(data.user);
+    } else {
+      errorEl.textContent = data.message || 'Erro ao entrar';
+    }
+  } catch (e) {
+    errorEl.textContent = 'Erro de conexão com servidor';
+  }
 }
 
-@app.route('/')
-def index():
-    return send_from_directory('static', 'index.html')
+function mostrarDashboard(user) {
+  document.getElementById('login-screen').classList.add('hidden');
+  document.getElementById('dashboard-screen').classList.remove('hidden');
+  document.getElementById('user-name').textContent = user.name;
+  carregarDados();
+}
 
-@app.route('/api/login', methods=['POST'])
-def login():
-    data = request.get_json() or {}
-    phone = str(data.get('phone', '')).strip()
-    password = str(data.get('password', '')).strip()
+async function carregarDados() {
+  try {
+    const dash = await (await fetch('/api/dashboard')).json();
+    document.getElementById('vendas').textContent = dash.vendas_hoje + ' MT';
+    document.getElementById('pedidos').textContent = dash.pedidos;
+    document.getElementById('produtos-count').textContent = dash.produtos;
+    document.getElementById('clientes').textContent = dash.clientes;
 
-    user = USERS.get(phone)
-    if user and user['password'] == password:
-        return jsonify({
-            "success": True,
-            "user": {"name": user['name'], "role": user['role'], "phone": phone}
-        })
-    return jsonify({"success": False, "message": "Telefone ou senha incorretos"}), 401
+    const produtos = await (await fetch('/api/produtos')).json();
+    const lista = document.getElementById('lista-produtos');
+    lista.innerHTML = '';
+    produtos.forEach(p => {
+      const div = document.createElement('div');
+      div.className = 'produto';
+      div.innerHTML = '<span>' + p.nome + '</span><b>' + p.preco + ' MT</b>';
+      lista.appendChild(div);
+    });
+  } catch (e) {
+    console.log('Erro ao carregar dados', e);
+  }
+}
 
-@app.route('/api/dashboard')
-def dashboard():
-    return jsonify({
-        "vendas_hoje": 12500,
-        "pedidos": 42,
-        "produtos": 18,
-        "clientes": 120
-    })
-
-@app.route('/api/produtos')
-def produtos():
-    return jsonify([
-        {"id": 1, "nome": "Frango Grelhado", "preco": 450, "stock": 20},
-        {"id": 2, "nome": "Costela BBQ", "preco": 650, "stock": 12},
-        {"id": 3, "nome": "Hamburguer Tongas", "preco": 350, "stock": 30},
-        {"id": 4, "nome": "Batata Frita", "preco": 150, "stock": 50}
-    ])
-
-if __name__ == '__main__':
-    port = int(os.environ.get('PORT', 5000))
-    app.run(host='0.0.0.0', port=port)
+function sair() {
+  localStorage.removeItem('tongas_user');
+  document.getElementById('dashboard-screen').classList.add('hidden');
+  document.getElementById('login-screen').classList.remove('hidden');
+}
